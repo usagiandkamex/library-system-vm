@@ -40,7 +40,13 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+Book System VM コンスティテューション準拠確認（`.specify/memory/constitution.md` 参照）：
+
+- [ ] **原則 I（仕様駆動開発）**: spec.md が存在し、実装開始前に承認済みである
+- [ ] **原則 II（ウォーターフォール）**: 前フェーズのすべての成果物が揃い、承認済みである
+- [ ] **原則 III（ドキュメント整合性）**: plan.md の内容が spec.md の要件と整合している
+- [ ] **原則 IV（自主レビュー）**: フェーズ移行前に自主レビューを実施し、上流との整合性を確認した
+- [ ] **原則 V（品質ゲート）**: 現フェーズの完了基準をすべて満たしている
 
 ## Project Structure
 

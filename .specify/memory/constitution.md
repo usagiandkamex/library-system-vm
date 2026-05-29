@@ -1,50 +1,122 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+SYNC IMPACT REPORT
+==================
+Version change: (未設定) → 1.0.0
+Modified principles: なし（初回制定）
+Added sections:
+  - Core Principles（5原則）
+  - 開発制約とドキュメント要件
+  - レビュープロセスと品質管理
+  - Governance
+Removed sections: なし（初回制定）
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ Constitution Check セクションで本コンスティテューションを参照するよう確認済み
+  - .specify/templates/spec-template.md ✅ 整合性確認済み（変更不要）
+  - .specify/templates/tasks-template.md ✅ 整合性確認済み（変更不要）
+Follow-up TODOs: なし
+-->
 
-## Core Principles
+# Book System VM コンスティテューション
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+## コア原則
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### I. 仕様駆動開発（NON-NEGOTIABLE）
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+すべての機能実装は、仕様ドキュメント（spec.md）が承認・確定した後にのみ開始しなければならない。
+コードの実装はドキュメント化された仕様に忠実に従い、仕様に記載のない機能を独断で追加してはならない。
+仕様に変更が生じた場合は、必ず上流ドキュメント（要件定義・基本設計）を先に更新してから実装を変更する。
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+- spec.md が存在しない機能の実装は禁止する
+- 仕様変更は spec.md を更新してから実装へ反映する（コードの変更が先行してはならない）
+- 仕様ドキュメントは実装完了後も正確に保持する
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### II. ウォーターフォール開発プロセス遵守
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+開発は要件定義 → 基本設計 → 詳細設計 → 実装 → テスト → レビュー の順に進めなければならない。
+前フェーズのドキュメントが承認されるまで、次フェーズへ移行してはならない。
+各フェーズの成果物（ドキュメント）を必ず作成し、レビューと承認を経てから次工程に進む。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+- フェーズの順序を逆行・スキップすることは禁止する
+- 各フェーズの完了基準を満たさない限り、次フェーズへの移行を許可しない
+- 実装フェーズ中に要件変更が発生した場合は、要件定義フェーズへ差し戻して再承認を得る
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+### III. ドキュメント整合性保証（NON-NEGOTIABLE）
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+すべての成果物（コード・設計書・テスト）は、上流ドキュメントと矛盾なく整合していなければならない。
+実装が上流の要件定義・基本設計と不整合を起こしている場合は、上流ドキュメントへの差し戻しを行い、
+承認を得た上で実装を修正する。整合性の確認は各フェーズ移行時に必須とする。
+
+- plan.md、spec.md、tasks.md の内容は常に相互整合していなければならない
+- 実装コードは data-model.md・contracts/ で定義されたインターフェースと一致していなければならない
+- ドキュメント間の不整合を発見した場合は作業を停止し、上流から修正する
+
+### IV. 自主レビュー必須実施（NON-NEGOTIABLE）
+
+各フェーズの完了前に、実施者自身による自主レビューを必ず実施しなければならない。
+レビューでは上流ドキュメントとの整合性確認を必須項目として含め、確認結果を記録する。
+Pull Request のマージ前にはコンスティテューション準拠チェックを必ず実施する。
+
+- フェーズ完了前の自主レビューを省略することは禁止する
+- レビューチェックリストでは「上流ドキュメントとの整合性」を必ず確認項目に含める
+- 未解決の不整合が残っている Pull Request をマージしてはならない
+
+### V. フェーズ品質ゲート管理
+
+各フェーズには明確な完了基準（品質ゲート）を設け、ゲートを通過した成果物のみが次フェーズへ進める。
+品質ゲートは定量的・検証可能な基準で定義し、主観的判断だけに依存してはならない。
+ゲート未通過の成果物を次フェーズに持ち越すことは禁止する。
+
+- 要件定義ゲート：要件の網羅性・一貫性・実現可能性の確認完了
+- 基本設計ゲート：要件との追跡可能性（トレーサビリティ）の確認完了
+- 実装ゲート：すべてのテストがパスし、ドキュメントとの整合性が確認済み
+- リリースゲート：全品質ゲートのパスおよびレビュー承認の取得完了
+
+## 開発制約とドキュメント要件
+
+各フェーズで作成が義務付けられるドキュメントを以下に定める。
+不足があればそのフェーズに留まり、完了してから次フェーズへ進む。
+
+| フェーズ | 必須成果物 | 任意成果物 |
+|---------|-----------|-----------|
+| 要件定義 | spec.md（ユーザーストーリー・機能要件・成功基準） | 補足説明資料 |
+| 基本設計 | plan.md（技術コンテキスト・プロジェクト構造） | research.md |
+| 詳細設計 | data-model.md、contracts/ | quickstart.md |
+| 実装 | tasks.md（完了済みタスク記録） | コードコメント |
+| テスト | テスト実行結果レポート | パフォーマンス測定記録 |
+
+ドキュメントはすべて日本語で記述することを原則とする。ただし、コードコメントや
+技術用語については英語の使用を妨げない。
+
+## レビュープロセスと品質管理
+
+### 自主レビュー手順
+
+1. **上流ドキュメント参照**：レビュー対象の成果物に関連する上流ドキュメントをすべて参照する
+2. **整合性チェック**：各項目が上流ドキュメントの要件・設計と矛盾していないかを確認する
+3. **不整合の記録**：不整合が発見された場合は内容を記録し、上流から修正する
+4. **チェックリスト完了**：`.specify/templates/checklist-template.md` に基づくチェックを完了する
+
+### フェーズ移行の承認基準
+
+- すべての必須成果物が揃っていること
+- 自主レビューが完了し、不整合がゼロであること
+- 品質ゲートの全基準を満たしていること
+
+### 不整合発見時のエスカレーション
+
+不整合が発見された場合、以下の手順に従う：
+
+1. 作業を停止する
+2. 不整合の内容と影響範囲を記録する
+3. 上流ドキュメント（要件定義まで遡ることを含む）を修正する
+4. 修正後に再度フェーズ品質ゲートを通過させる
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+本コンスティテューションはすべての開発慣行に優先する。
+コンスティテューションへの改訂には以下が必要：文書化された理由・影響分析・移行計画。
+すべての Pull Request レビュー時に本コンスティテューションへの準拠を確認しなければならない。
+複雑性の増加は明確な正当化理由なしに受け入れてはならない。
+開発時のランタイムガイダンスとして `.github/copilot-instructions.md` を参照すること。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-05-29 | **Last Amended**: 2026-05-29
