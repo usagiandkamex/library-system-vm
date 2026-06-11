@@ -1,19 +1,15 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: (未設定) → 1.0.0
-Modified principles: なし（初回制定）
+Version change: 1.0.0 → 1.1.0
+Modified principles: なし
 Added sections:
-  - Core Principles（5原則）
-  - 開発制約とドキュメント要件
-  - レビュープロセスと品質管理
-  - Governance
-Removed sections: なし（初回制定）
+  - 原則 VI: ADR の義務化（ADR 対象・保存場所・命名規則・ステータス・ドキュメント整合性）
+Removed sections: なし
 Templates requiring updates:
-  - .specify/templates/plan-template.md ✅ Constitution Check セクションで本コンスティテューションを参照するよう確認済み
-  - .specify/templates/spec-template.md ✅ 整合性確認済み（変更不要）
-  - .specify/templates/tasks-template.md ✅ 整合性確認済み（変更不要）
-Follow-up TODOs: なし
+  - .specify/templates/adr-template.md ✅ 新規作成済み
+Follow-up TODOs:
+  - 既存の重要技術決定（VM サイズ変更・認証方式・Key Vault 名前・プロバイダー要件）の ADR を docs/adr/ に起票する
 -->
 
 # Book System VM コンスティテューション
@@ -111,6 +107,48 @@ Pull Request のマージ前にはコンスティテューション準拠チェ�
 3. 上流ドキュメント（要件定義まで遡ることを含む）を修正する
 4. 修正後に再度フェーズ品質ゲートを通過させる
 
+## VI. アーキテクチャ決定記録（ADR）の義務化（NON-NEGOTIABLE）
+
+アーキテクチャに影響する技術的意思決定はすべて ADR（Architecture Decision Record）として記録しなければならない。
+ADR を作成せずに重要な技術的判断を下すことは禁止する。
+
+### ADR の対象となる決定
+
+以下に該当する場合は必ず ADR を作成する：
+
+- 技術スタック・フレームワーク・ライブラリの採用または変更
+- インフラ構成・クラウドサービスの選定または変更
+- 認証・セキュリティ方式の選定または変更
+- データモデルの設計方針に影響する決定
+- 複数の代替案を検討した結果として一つを選んだ場合
+- 既存の決定を覆す変更（特に重要）
+
+### ADR の保存場所と命名規則
+
+```text
+docs/adr/
+└── ADR.md   # 全 ADR を 1 ファイルで管理
+```
+
+- すべての ADR は `docs/adr/ADR.md` に追記する（ファイルは分割しない）
+- 各 ADR のセクション見出しは `## ADR-NNN`（NNN は 3 桁ゼロ埋め連番）
+- テンプレートは `.specify/templates/adr-template.md` を使用する
+
+### ADR のステータス
+
+| ステータス | 意味 |
+|-----------|------|
+| `proposed` | 提案中・未確定 |
+| `accepted` | 採用・有効 |
+| `deprecated` | 非推奨（代替 ADR に記載） |
+| `superseded` | 別の ADR により上書きされた |
+
+### ADR とドキュメント整合性
+
+- ADR のステータスが `accepted` の決定と矛盾するコードまたは設計を実装してはならない
+- 既存の `accepted` ADR を覆す変更を行う場合は、新しい ADR を `accepted` にしてから旧 ADR を `superseded` に更新する
+- research.md に記載されている技術的決定のうち重要なものは、対応する ADR を作成して参照先を明記する
+
 ## Governance
 
 本コンスティテューションはすべての開発慣行に優先する。
@@ -119,4 +157,4 @@ Pull Request のマージ前にはコンスティテューション準拠チェ�
 複雑性の増加は明確な正当化理由なしに受け入れてはならない。
 開発時のランタイムガイダンスとして `.github/copilot-instructions.md` を参照すること。
 
-**Version**: 1.0.0 | **Ratified**: 2026-05-29 | **Last Amended**: 2026-05-29
+**Version**: 1.1.0 | **Ratified**: 2026-05-29 | **Last Amended**: 2026-05-29

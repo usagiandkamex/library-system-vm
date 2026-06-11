@@ -1,0 +1,239 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.43.8.12551",
+      "templateHash": "6317429134835449205"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "デプロイ先リージョン"
+      }
+    },
+    "env": {
+      "type": "string",
+      "metadata": {
+        "description": "環境識別子"
+      }
+    },
+    "dbSubnetId": {
+      "type": "string",
+      "metadata": {
+        "description": "DB VM を配置するサブネット ID"
+      }
+    },
+    "dbAdminPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "DB 管理ユーザーパスワード"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-11-01",
+      "name": "[format('nic-db-primary-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "subnet": {
+                "id": "[parameters('dbSubnetId')]"
+              },
+              "privateIPAllocationMethod": "Dynamic"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-11-01",
+      "name": "[format('nic-db-replica-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "subnet": {
+                "id": "[parameters('dbSubnetId')]"
+              },
+              "privateIPAllocationMethod": "Dynamic"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[format('vm-db-primary-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "Standard_D2s_v3"
+        },
+        "storageProfile": {
+          "osDisk": {
+            "createOption": "FromImage",
+            "managedDisk": {
+              "storageAccountType": "Standard_LRS"
+            },
+            "diskSizeGB": 64
+          },
+          "dataDisks": [
+            {
+              "lun": 0,
+              "createOption": "Empty",
+              "diskSizeGB": 128,
+              "managedDisk": {
+                "storageAccountType": "Standard_LRS"
+              }
+            }
+          ],
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "0001-com-ubuntu-server-jammy",
+            "sku": "22_04-lts-gen2",
+            "version": "latest"
+          }
+        },
+        "osProfile": {
+          "computerName": "db-primary",
+          "adminUsername": "dbadmin",
+          "adminPassword": "[parameters('dbAdminPassword')]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": false
+          },
+          "customData": "[base64(replace('#cloud-config\r\n# DB プライマリ VM 初期設定: PostgreSQL 16 インストール + librarydb/libraryuser 作成\r\n# DB_USER_PASSWORD は Bicep 内で置換される\r\nruncmd:\r\n  - apt-get install -y curl ca-certificates lsb-release\r\n  - install -d /usr/share/postgresql-common/pgdg\r\n  - curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc\r\n  - sh -c ''echo \"deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main\" > /etc/apt/sources.list.d/pgdg.list''\r\n  - apt-get update\r\n  - apt-get install -y postgresql-16\r\n  - systemctl enable postgresql@16-main\r\n  - systemctl start postgresql@16-main\r\n  # PostgreSQL 起動完了待ち（最大 60 秒）\r\n  - |\r\n    for i in $(seq 1 12); do\r\n      if sudo -u postgres psql -c \"SELECT 1\" >/dev/null 2>&1; then\r\n        echo \"[cloud-init] PostgreSQL ready\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] Waiting for PostgreSQL... attempt $i\"\r\n      sleep 5\r\n    done\r\n  # データベース・ユーザー作成\r\n  - sudo -u postgres psql -c \"SELECT 1 FROM pg_database WHERE datname=''librarydb''\" | grep -q 1 || sudo -u postgres psql -c \"CREATE DATABASE librarydb;\"\r\n  - sudo -u postgres psql -c \"SELECT 1 FROM pg_roles WHERE rolname=''libraryuser''\" | grep -q 1 || sudo -u postgres psql -c \"CREATE USER libraryuser WITH PASSWORD ''DB_USER_PASSWORD'';\"\r\n  - sudo -u postgres psql -c \"GRANT ALL PRIVILEGES ON DATABASE librarydb TO libraryuser;\"\r\n  # PostgreSQL 15+ は public スキーマの CREATE 権限がデフォルト剥奪 → Flyway V001 に必要\r\n  - sudo -u postgres psql -d librarydb -c \"GRANT ALL ON SCHEMA public TO libraryuser;\"\r\n  - sudo -u postgres psql -d librarydb -c \"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO libraryuser;\"\r\n  - sudo -u postgres psql -d librarydb -c \"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO libraryuser;\"\r\n  # リモート接続許可: listen_addresses を全インターフェースに変更し、バックエンドサブネットを pg_hba.conf に追加\r\n  - sed -i \"s/^#*listen_addresses.*/listen_addresses = ''*''/\" /etc/postgresql/16/main/postgresql.conf\r\n  - echo \"host all all 10.1.1.0/24 scram-sha-256\" >> /etc/postgresql/16/main/pg_hba.conf\r\n  - systemctl restart postgresql@16-main\r\n  - echo \"[cloud-init] DB primary setup complete\"\r\n', 'DB_USER_PASSWORD', parameters('dbAdminPassword')))]"
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-primary-{0}', parameters('env')))]"
+            }
+          ]
+        },
+        "diagnosticsProfile": {
+          "bootDiagnostics": {
+            "enabled": true
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-primary-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[format('vm-db-replica-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "Standard_D2s_v3"
+        },
+        "storageProfile": {
+          "osDisk": {
+            "createOption": "FromImage",
+            "managedDisk": {
+              "storageAccountType": "Standard_LRS"
+            },
+            "diskSizeGB": 64
+          },
+          "dataDisks": [
+            {
+              "lun": 0,
+              "createOption": "Empty",
+              "diskSizeGB": 128,
+              "managedDisk": {
+                "storageAccountType": "Standard_LRS"
+              }
+            }
+          ],
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "0001-com-ubuntu-server-jammy",
+            "sku": "22_04-lts-gen2",
+            "version": "latest"
+          }
+        },
+        "osProfile": {
+          "computerName": "db-replica",
+          "adminUsername": "dbadmin",
+          "adminPassword": "[parameters('dbAdminPassword')]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": false
+          },
+          "customData": "[base64('#cloud-config\r\nruncmd:\r\n  - apt-get install -y curl ca-certificates lsb-release\r\n  - install -d /usr/share/postgresql-common/pgdg\r\n  - curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc\r\n  - sh -c ''echo \"deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main\" > /etc/apt/sources.list.d/pgdg.list''\r\n  - apt-get update\r\n  - apt-get install -y postgresql-16\r\n  - systemctl enable postgresql@16-main\r\n  - systemctl start postgresql@16-main\r\n  # リモート接続許可: フェイルオーバー昇格後にバックエンドから接続できるよう設定\r\n  - sed -i \"s/^#*listen_addresses.*/listen_addresses = ''*''/\" /etc/postgresql/16/main/postgresql.conf\r\n  - echo \"host all all 10.1.1.0/24 scram-sha-256\" >> /etc/postgresql/16/main/pg_hba.conf\r\n  - systemctl restart postgresql@16-main\r\n')]"
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-replica-{0}', parameters('env')))]"
+            }
+          ]
+        },
+        "diagnosticsProfile": {
+          "bootDiagnostics": {
+            "enabled": true
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-replica-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines/extensions",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}/{1}', format('vm-db-primary-{0}', parameters('env')), 'AzureMonitorLinuxAgent')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "publisher": "Microsoft.Azure.Monitor",
+        "type": "AzureMonitorLinuxAgent",
+        "typeHandlerVersion": "1.0",
+        "autoUpgradeMinorVersion": true,
+        "settings": {}
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', format('vm-db-primary-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines/extensions",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}/{1}', format('vm-db-replica-{0}', parameters('env')), 'AzureMonitorLinuxAgent')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "publisher": "Microsoft.Azure.Monitor",
+        "type": "AzureMonitorLinuxAgent",
+        "typeHandlerVersion": "1.0",
+        "autoUpgradeMinorVersion": true,
+        "settings": {}
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachines', format('vm-db-replica-{0}', parameters('env')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "dbPrimaryPrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', format('nic-db-primary-{0}', parameters('env'))), '2023-11-01').ipConfigurations[0].properties.privateIPAddress]"
+    },
+    "dbReplicaPrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', format('nic-db-replica-{0}', parameters('env'))), '2023-11-01').ipConfigurations[0].properties.privateIPAddress]"
+    }
+  }
+}

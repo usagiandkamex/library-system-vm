@@ -1,0 +1,48 @@
+# Node.js / Frontend
+node_modules/
+dist/
+build/
+.vite/
+*.log
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+.mvn/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.vscode/settings.json
+.idea/
+*.iml
+*.suo
+*.user
+
+# OS
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+
+# Test coverage
+coverage/
+htmlcov/
+
+# Azure / Bicep
+*.tfstate
+*.tfstate.backup
+.terraform/
+
+# Bicep 本番パラメーターファイル（シークレットを含むため Git 管理外）
+**/*.prod.bicepparam
+
+# Secrets
+*.pem
+*.key
+*.crt
+local.settings.json

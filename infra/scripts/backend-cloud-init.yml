@@ -1,0 +1,125 @@
+#cloud-config
+# バックエンド VM 初期設定: JRE 21 + Spring Boot JAR 自動起動
+# STORAGE_ACCOUNT_NAME / KV_URI / DB_PRIMARY_IP は Bicep 内で置換される
+# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得
+
+packages:
+  - curl
+  - python3
+
+runcmd:
+  # Microsoft OpenJDK 21 インストール（apt ロック解除待ち後）
+  - |
+    for i in $(seq 1 10); do
+      if apt-get install -y ca-certificates gnupg 2>/dev/null; then
+        break
+      fi
+      echo "[cloud-init] apt lock busy, waiting... attempt $i"
+      sleep 30
+    done
+  - curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg
+  - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main" > /etc/apt/sources.list.d/microsoft.list
+  - apt-get update -y
+  - |
+    for i in $(seq 1 10); do
+      if apt-get install -y msopenjdk-21 2>/dev/null; then
+        echo "[cloud-init] msopenjdk-21 installed"
+        break
+      fi
+      echo "[cloud-init] apt lock busy, waiting... attempt $i"
+      sleep 30
+    done
+
+  # アプリケーションディレクトリ作成
+  - mkdir -p /opt/library-app
+  - mkdir -p /etc/library-app
+
+  # systemd サービス登録
+  - |
+    cat > /etc/systemd/system/library-app.service <<'EOF'
+    [Unit]
+    Description=Library Book Search Backend
+    After=network.target
+
+    [Service]
+    Type=simple
+    User=azureuser
+    WorkingDirectory=/opt/library-app
+    ExecStart=/usr/bin/java -jar /opt/library-app/library.jar
+    EnvironmentFile=/etc/library-app/env
+    Restart=always
+    RestartSec=10
+
+    [Install]
+    WantedBy=multi-user.target
+    EOF
+  - touch /etc/library-app/env
+  - chmod 600 /etc/library-app/env
+  - systemctl daemon-reload
+  - systemctl enable library-app
+
+  # Key Vault からシークレットを取得して /etc/library-app/env を設定
+  # KV_URI / DB_PRIMARY_IP は Bicep 内で置換される（末尾スラッシュあり URI）
+  # RBAC 伝播待ちのため最大 15 分間リトライ
+  - |
+    for i in $(seq 1 30); do
+      KV_TOKEN=$(curl -sf \
+        -H "Metadata: true" \
+        "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net" \
+        | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))" 2>/dev/null)
+      if [ -z "$KV_TOKEN" ]; then
+        echo "[cloud-init] Retry $i: waiting for KV token..."
+        sleep 30
+        continue
+      fi
+      KV_BASE="KV_URI"
+      KV_BASE="${KV_BASE%/}"
+      DB_PASS=$(curl -sf \
+        -H "Authorization: Bearer $KV_TOKEN" \
+        "${KV_BASE}/secrets/db-admin-password?api-version=7.4" \
+        | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('value',''))" 2>/dev/null)
+      JWT_KEY=$(curl -sf \
+        -H "Authorization: Bearer $KV_TOKEN" \
+        "${KV_BASE}/secrets/jwt-signing-key?api-version=7.4" \
+        | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('value',''))" 2>/dev/null)
+      if [ -n "$DB_PASS" ] && [ -n "$JWT_KEY" ]; then
+        printf '%s\n' \
+          "DB_URL=jdbc:postgresql://DB_PRIMARY_IP:5432/librarydb" \
+          "DB_USERNAME=libraryuser" \
+          "DB_PASSWORD=${DB_PASS}" \
+          "JWT_SIGNING_KEY=${JWT_KEY}" \
+          "AZURE_KEYVAULT_ENDPOINT=${KV_BASE}" \
+          "APPLICATIONINSIGHTS_CONNECTION_STRING=APP_INSIGHTS_CONNECTION_STRING" \
+          "SERVER_PORT=8080" \
+          > /etc/library-app/env
+        chmod 600 /etc/library-app/env
+        echo "[cloud-init] env file configured"
+        break
+      fi
+      echo "[cloud-init] Retry $i: waiting for KV secrets..."
+      sleep 30
+    done
+
+  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード
+  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）
+  - |
+    for i in $(seq 1 30); do
+      TOKEN=$(curl -sf \
+        -H "Metadata: true" \
+        "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F" \
+        | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))" 2>/dev/null)
+      if [ -n "$TOKEN" ]; then
+        if curl -sf \
+          -H "Authorization: Bearer $TOKEN" \
+          -H "x-ms-version: 2020-04-08" \
+          "https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/library.jar" \
+          -o /opt/library-app/library.jar; then
+          echo "[cloud-init] JAR downloaded successfully"
+          chown azureuser:azureuser /opt/library-app/library.jar
+          break
+        fi
+      fi
+      echo "[cloud-init] Retry $i: waiting for managed identity or artifact..."
+      sleep 30
+    done
+  - systemctl start library-app

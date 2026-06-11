@@ -1,0 +1,299 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.43.8.12551",
+      "templateHash": "16953632758189869450"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "デプロイ先リージョン"
+      }
+    },
+    "env": {
+      "type": "string",
+      "metadata": {
+        "description": "環境識別子"
+      }
+    },
+    "backendSubnetId": {
+      "type": "string",
+      "metadata": {
+        "description": "バックエンド VMSS を配置するサブネット ID"
+      }
+    },
+    "storageAccountName": {
+      "type": "string",
+      "metadata": {
+        "description": "アーティファクト格納ストレージアカウント名"
+      }
+    },
+    "keyVaultUri": {
+      "type": "string",
+      "metadata": {
+        "description": "Key Vault URI（JWT 署名鍵取得用）"
+      }
+    },
+    "logAnalyticsWorkspaceId": {
+      "type": "string",
+      "metadata": {
+        "description": "Log Analytics Workspace リソース ID"
+      }
+    },
+    "appInsightsConnectionString": {
+      "type": "string",
+      "metadata": {
+        "description": "Application Insights 接続文字列"
+      }
+    },
+    "adminPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "VMSS 管理ユーザーのパスワード"
+      }
+    },
+    "dbPrimaryIp": {
+      "type": "string",
+      "metadata": {
+        "description": "DB プライマリ VM のプライベート IP アドレス"
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": "#cloud-config\r\n# バックエンド VM 初期設定: JRE 21 + Spring Boot JAR 自動起動\r\n# STORAGE_ACCOUNT_NAME / KV_URI / DB_PRIMARY_IP は Bicep 内で置換される\r\n# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得\r\n\r\npackages:\r\n  - curl\r\n  - python3\r\n\r\nruncmd:\r\n  # Microsoft OpenJDK 21 インストール（apt ロック解除待ち後）\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y ca-certificates gnupg 2>/dev/null; then\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n  - curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg\r\n  - echo \"deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main\" > /etc/apt/sources.list.d/microsoft.list\r\n  - apt-get update -y\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y msopenjdk-21 2>/dev/null; then\r\n        echo \"[cloud-init] msopenjdk-21 installed\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n\r\n  # アプリケーションディレクトリ作成\r\n  - mkdir -p /opt/library-app\r\n  - mkdir -p /etc/library-app\r\n\r\n  # systemd サービス登録\r\n  - |\r\n    cat > /etc/systemd/system/library-app.service <<'EOF'\r\n    [Unit]\r\n    Description=Library Book Search Backend\r\n    After=network.target\r\n\r\n    [Service]\r\n    Type=simple\r\n    User=azureuser\r\n    WorkingDirectory=/opt/library-app\r\n    ExecStart=/usr/bin/java -jar /opt/library-app/library.jar\r\n    EnvironmentFile=/etc/library-app/env\r\n    Restart=always\r\n    RestartSec=10\r\n\r\n    [Install]\r\n    WantedBy=multi-user.target\r\n    EOF\r\n  - touch /etc/library-app/env\r\n  - chmod 600 /etc/library-app/env\r\n  - systemctl daemon-reload\r\n  - systemctl enable library-app\r\n\r\n  # Key Vault からシークレットを取得して /etc/library-app/env を設定\r\n  # KV_URI / DB_PRIMARY_IP は Bicep 内で置換される（末尾スラッシュあり URI）\r\n  # RBAC 伝播待ちのため最大 15 分間リトライ\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      KV_TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -z \"$KV_TOKEN\" ]; then\r\n        echo \"[cloud-init] Retry $i: waiting for KV token...\"\r\n        sleep 30\r\n        continue\r\n      fi\r\n      KV_BASE=\"KV_URI\"\r\n      KV_BASE=\"${KV_BASE%/}\"\r\n      DB_PASS=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/db-admin-password?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      JWT_KEY=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/jwt-signing-key?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      if [ -n \"$DB_PASS\" ] && [ -n \"$JWT_KEY\" ]; then\r\n        printf '%s\\n' \\\r\n          \"DB_URL=jdbc:postgresql://DB_PRIMARY_IP:5432/librarydb\" \\\r\n          \"DB_USERNAME=libraryuser\" \\\r\n          \"DB_PASSWORD=${DB_PASS}\" \\\r\n          \"JWT_SIGNING_KEY=${JWT_KEY}\" \\\r\n          \"AZURE_KEYVAULT_ENDPOINT=${KV_BASE}\" \\\r\n          \"SERVER_PORT=8080\" \\\r\n          > /etc/library-app/env\r\n        chmod 600 /etc/library-app/env\r\n        echo \"[cloud-init] env file configured\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for KV secrets...\"\r\n      sleep 30\r\n    done\r\n\r\n  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード\r\n  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -n \"$TOKEN\" ]; then\r\n        if curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/library.jar\" \\\r\n          -o /opt/library-app/library.jar; then\r\n          echo \"[cloud-init] JAR downloaded successfully\"\r\n          chown azureuser:azureuser /opt/library-app/library.jar\r\n          break\r\n        fi\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for managed identity or artifact...\"\r\n      sleep 30\r\n    done\r\n  - systemctl start library-app\r\n"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/loadBalancers",
+      "apiVersion": "2023-11-01",
+      "name": "[format('lb-backend-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "frontendIPConfigurations": [
+          {
+            "name": "backendFrontend",
+            "properties": {
+              "subnet": {
+                "id": "[parameters('backendSubnetId')]"
+              },
+              "privateIPAllocationMethod": "Dynamic"
+            }
+          }
+        ],
+        "backendAddressPools": [
+          {
+            "name": "backendPool"
+          }
+        ],
+        "probes": [
+          {
+            "name": "healthProbe",
+            "properties": {
+              "protocol": "Http",
+              "port": 8080,
+              "requestPath": "/actuator/health",
+              "intervalInSeconds": 15,
+              "numberOfProbes": 2
+            }
+          }
+        ],
+        "loadBalancingRules": [
+          {
+            "name": "lbRule8080",
+            "properties": {
+              "protocol": "Tcp",
+              "frontendPort": 8080,
+              "backendPort": 8080,
+              "frontendIPConfiguration": {
+                "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('lb-backend-{0}', parameters('env')), 'backendFrontend')]"
+              },
+              "backendAddressPool": {
+                "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('lb-backend-{0}', parameters('env')), 'backendPool')]"
+              },
+              "probe": {
+                "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('lb-backend-{0}', parameters('env')), 'healthProbe')]"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachineScaleSets",
+      "apiVersion": "2023-09-01",
+      "name": "[format('vmss-backend-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "sku": {
+        "name": "Standard_D2s_v3",
+        "tier": "Standard",
+        "capacity": 2
+      },
+      "properties": {
+        "upgradePolicy": {
+          "mode": "Manual"
+        },
+        "virtualMachineProfile": {
+          "storageProfile": {
+            "osDisk": {
+              "createOption": "FromImage",
+              "managedDisk": {
+                "storageAccountType": "Standard_LRS"
+              }
+            },
+            "imageReference": {
+              "publisher": "Canonical",
+              "offer": "0001-com-ubuntu-server-jammy",
+              "sku": "22_04-lts-gen2",
+              "version": "latest"
+            }
+          },
+          "osProfile": {
+            "computerNamePrefix": "be",
+            "adminUsername": "azureuser",
+            "adminPassword": "[parameters('adminPassword')]",
+            "linuxConfiguration": {
+              "disablePasswordAuthentication": false
+            },
+            "customData": "[base64(replace(replace(replace(variables('$fxv#0'), 'STORAGE_ACCOUNT_NAME', parameters('storageAccountName')), 'KV_URI', parameters('keyVaultUri')), 'DB_PRIMARY_IP', parameters('dbPrimaryIp')))]"
+          },
+          "networkProfile": {
+            "networkInterfaceConfigurations": [
+              {
+                "name": "beNic",
+                "properties": {
+                  "primary": true,
+                  "ipConfigurations": [
+                    {
+                      "name": "beIpConfig",
+                      "properties": {
+                        "subnet": {
+                          "id": "[parameters('backendSubnetId')]"
+                        },
+                        "loadBalancerBackendAddressPools": [
+                          {
+                            "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('lb-backend-{0}', parameters('env')), 'backendPool')]"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "extensionProfile": {
+            "extensions": [
+              {
+                "name": "AzureMonitorLinuxAgent",
+                "properties": {
+                  "publisher": "Microsoft.Azure.Monitor",
+                  "type": "AzureMonitorLinuxAgent",
+                  "typeHandlerVersion": "1.0",
+                  "autoUpgradeMinorVersion": true,
+                  "settings": {}
+                }
+              }
+            ]
+          }
+        },
+        "overprovision": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/loadBalancers', format('lb-backend-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Insights/autoscalesettings",
+      "apiVersion": "2022-10-01",
+      "name": "[format('autoscale-backend-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "enabled": true,
+        "targetResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]",
+        "profiles": [
+          {
+            "name": "defaultProfile",
+            "capacity": {
+              "minimum": "2",
+              "maximum": "10",
+              "default": "2"
+            },
+            "rules": [
+              {
+                "metricTrigger": {
+                  "metricName": "Percentage CPU",
+                  "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT5M",
+                  "timeAggregation": "Average",
+                  "operator": "GreaterThan",
+                  "threshold": 70
+                },
+                "scaleAction": {
+                  "direction": "Increase",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT5M"
+                }
+              },
+              {
+                "metricTrigger": {
+                  "metricName": "Percentage CPU",
+                  "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT5M",
+                  "timeAggregation": "Average",
+                  "operator": "LessThan",
+                  "threshold": 30
+                },
+                "scaleAction": {
+                  "direction": "Decrease",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT10M"
+                }
+              }
+            ]
+          }
+        ],
+        "predictiveAutoscalePolicy": {
+          "scaleMode": "Enabled"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "internalLbId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/loadBalancers', format('lb-backend-{0}', parameters('env')))]"
+    },
+    "internalLbPrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/loadBalancers', format('lb-backend-{0}', parameters('env'))), '2023-11-01').frontendIPConfigurations[0].properties.privateIPAddress]"
+    },
+    "backendVmssId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]"
+    },
+    "backendVmssPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env'))), '2023-09-01', 'full').identity.principalId]"
+    }
+  }
+}

@@ -1,0 +1,365 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.43.8.12551",
+      "templateHash": "2917955317373220790"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "デプロイ先リージョン"
+      }
+    },
+    "env": {
+      "type": "string",
+      "metadata": {
+        "description": "環境識別子"
+      }
+    },
+    "frontendSubnetId": {
+      "type": "string",
+      "metadata": {
+        "description": "フロントエンド VMSS を配置するサブネット ID"
+      }
+    },
+    "appGatewaySubnetId": {
+      "type": "string",
+      "metadata": {
+        "description": "Application Gateway を配置するサブネット ID"
+      }
+    },
+    "logAnalyticsWorkspaceId": {
+      "type": "string",
+      "metadata": {
+        "description": "Log Analytics Workspace リソース ID"
+      }
+    },
+    "storageAccountName": {
+      "type": "string",
+      "metadata": {
+        "description": "アーティファクト格納ストレージアカウント名"
+      }
+    },
+    "backendLbIp": {
+      "type": "string",
+      "metadata": {
+        "description": "バックエンド内部 LB のプライベート IP（nginx リバースプロキシ先）"
+      }
+    },
+    "adminPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "VMSS 管理ユーザーのパスワード"
+      }
+    },
+    "tlsCertSecretId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Key Vault の TLS 証明書シークレット ID（バージョンなし）。空文字の場合は HTTP のみで動作する。"
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": "#cloud-config\r\n# フロントエンド VM 初期設定: nginx + React ビルド成果物自動配置\r\n# STORAGE_ACCOUNT_NAME / BACKEND_LB_IP は Bicep 内で置換される\r\n# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得\r\n\r\npackages:\r\n  - curl\r\n  - python3\r\n\r\nwrite_files:\r\n  - path: /etc/nginx/sites-available/library\r\n    content: |\r\n      server {\r\n          listen 80;\r\n          server_name _;\r\n          root /var/www/library;\r\n          index index.html;\r\n\r\n          # React SPA のルーティングサポート\r\n          location / {\r\n              try_files $uri $uri/ /index.html;\r\n          }\r\n\r\n          # API リバースプロキシ（内部 LB 経由）\r\n          location /api/ {\r\n              proxy_pass http://BACKEND_LB_IP:8080;\r\n              proxy_set_header Host $host;\r\n              proxy_set_header X-Real-IP $remote_addr;\r\n              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\r\n              proxy_set_header X-Forwarded-Proto $scheme;\r\n          }\r\n      }\r\n\r\nruncmd:\r\n  # apt ロック解除待ち後に nginx インストール（unattended-upgrades との競合回避）\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y nginx 2>/dev/null; then\r\n        echo \"[cloud-init] nginx installed successfully\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n\r\n  # nginx 設定\r\n  - mkdir -p /var/www/library\r\n  - ln -sf /etc/nginx/sites-available/library /etc/nginx/sites-enabled/library\r\n  - rm -f /etc/nginx/sites-enabled/default\r\n  - systemctl enable nginx\r\n  - systemctl start nginx\r\n\r\n  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード\r\n  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -n \"$TOKEN\" ]; then\r\n        if curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/frontend-artifacts/frontend.tar.gz\" \\\r\n          -o /tmp/frontend.tar.gz && \\\r\n          tar -xzf /tmp/frontend.tar.gz -C /var/www/library; then\r\n          echo \"[cloud-init] Artifact downloaded and extracted successfully\"\r\n          break\r\n        fi\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for managed identity or artifact...\"\r\n      sleep 30\r\n    done\r\n  - chown -R www-data:www-data /var/www/library\r\n  - systemctl restart nginx\r\n",
+    "enableHttps": "[not(empty(parameters('tlsCertSecretId')))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('id-agw-{0}', parameters('env'))]",
+      "location": "[parameters('location')]"
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-11-01",
+      "name": "[format('pip-agw-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static"
+      }
+    },
+    {
+      "type": "Microsoft.Network/applicationGateways",
+      "apiVersion": "2023-11-01",
+      "name": "[format('agw-library-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env'))))]": {}
+        }
+      },
+      "properties": {
+        "sku": {
+          "name": "Standard_v2",
+          "tier": "Standard_v2",
+          "capacity": 2
+        },
+        "sslCertificates": "[if(variables('enableHttps'), createArray(createObject('name', 'agwTlsCert', 'properties', createObject('keyVaultSecretId', parameters('tlsCertSecretId')))), createArray())]",
+        "gatewayIPConfigurations": [
+          {
+            "name": "agwIpConfig",
+            "properties": {
+              "subnet": {
+                "id": "[parameters('appGatewaySubnetId')]"
+              }
+            }
+          }
+        ],
+        "frontendIPConfigurations": [
+          {
+            "name": "appGwPublicFrontendIp",
+            "properties": {
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-agw-{0}', parameters('env')))]"
+              }
+            }
+          }
+        ],
+        "frontendPorts": [
+          {
+            "name": "port80",
+            "properties": {
+              "port": 80
+            }
+          },
+          {
+            "name": "port443",
+            "properties": {
+              "port": 443
+            }
+          }
+        ],
+        "backendAddressPools": [
+          {
+            "name": "frontendVmssPool",
+            "properties": {}
+          }
+        ],
+        "backendHttpSettingsCollection": [
+          {
+            "name": "httpSetting",
+            "properties": {
+              "port": 80,
+              "protocol": "Http",
+              "cookieBasedAffinity": "Disabled",
+              "requestTimeout": 30
+            }
+          }
+        ],
+        "httpListeners": "[concat(createArray(createObject('name', 'httpListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port80')), 'protocol', 'Http'))), if(variables('enableHttps'), createArray(createObject('name', 'httpsListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port443')), 'protocol', 'Https', 'sslCertificate', createObject('id', resourceId('Microsoft.Network/applicationGateways/sslCertificates', format('agw-library-{0}', parameters('env')), 'agwTlsCert'))))), createArray()))]",
+        "redirectConfigurations": "[if(variables('enableHttps'), createArray(createObject('name', 'httpToHttpsRedirect', 'properties', createObject('redirectType', 'Permanent', 'targetListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'includePath', true(), 'includeQueryString', true()))), createArray())]",
+        "requestRoutingRules": "[if(variables('enableHttps'), createArray(createObject('name', 'httpRedirectRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'redirectConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', format('agw-library-{0}', parameters('env')), 'httpToHttpsRedirect')))), createObject('name', 'httpsForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 200, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))), createArray(createObject('name', 'httpForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env')))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-agw-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachineScaleSets",
+      "apiVersion": "2023-09-01",
+      "name": "[format('vmss-frontend-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "sku": {
+        "name": "Standard_D2s_v3",
+        "tier": "Standard",
+        "capacity": 2
+      },
+      "properties": {
+        "upgradePolicy": {
+          "mode": "Rolling",
+          "rollingUpgradePolicy": {
+            "maxBatchInstancePercent": 50,
+            "maxUnhealthyInstancePercent": 50,
+            "maxUnhealthyUpgradedInstancePercent": 50,
+            "pauseTimeBetweenBatches": "PT0S"
+          }
+        },
+        "virtualMachineProfile": {
+          "storageProfile": {
+            "osDisk": {
+              "createOption": "FromImage",
+              "managedDisk": {
+                "storageAccountType": "Standard_LRS"
+              }
+            },
+            "imageReference": {
+              "publisher": "Canonical",
+              "offer": "0001-com-ubuntu-server-jammy",
+              "sku": "22_04-lts-gen2",
+              "version": "latest"
+            }
+          },
+          "osProfile": {
+            "computerNamePrefix": "fe",
+            "adminUsername": "azureuser",
+            "adminPassword": "[parameters('adminPassword')]",
+            "linuxConfiguration": {
+              "disablePasswordAuthentication": false
+            },
+            "customData": "[base64(replace(replace(variables('$fxv#0'), 'STORAGE_ACCOUNT_NAME', parameters('storageAccountName')), 'BACKEND_LB_IP', parameters('backendLbIp')))]"
+          },
+          "networkProfile": {
+            "networkInterfaceConfigurations": [
+              {
+                "name": "feNic",
+                "properties": {
+                  "primary": true,
+                  "ipConfigurations": [
+                    {
+                      "name": "feIpConfig",
+                      "properties": {
+                        "subnet": {
+                          "id": "[parameters('frontendSubnetId')]"
+                        },
+                        "applicationGatewayBackendAddressPools": [
+                          {
+                            "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')]"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "extensionProfile": {
+            "extensions": [
+              {
+                "name": "AzureMonitorLinuxAgent",
+                "properties": {
+                  "publisher": "Microsoft.Azure.Monitor",
+                  "type": "AzureMonitorLinuxAgent",
+                  "typeHandlerVersion": "1.0",
+                  "autoUpgradeMinorVersion": true,
+                  "settings": {}
+                }
+              },
+              {
+                "name": "ApplicationHealthExtension",
+                "properties": {
+                  "publisher": "Microsoft.ManagedServices",
+                  "type": "ApplicationHealthLinux",
+                  "typeHandlerVersion": "1.0",
+                  "autoUpgradeMinorVersion": true,
+                  "settings": {
+                    "protocol": "http",
+                    "port": 80,
+                    "requestPath": "/",
+                    "intervalInSeconds": 10,
+                    "numberOfProbes": 2
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "overprovision": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Insights/autoscalesettings",
+      "apiVersion": "2022-10-01",
+      "name": "[format('autoscale-frontend-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "enabled": true,
+        "targetResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]",
+        "profiles": [
+          {
+            "name": "defaultProfile",
+            "capacity": {
+              "minimum": "2",
+              "maximum": "10",
+              "default": "2"
+            },
+            "rules": [
+              {
+                "metricTrigger": {
+                  "metricName": "Percentage CPU",
+                  "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT5M",
+                  "timeAggregation": "Average",
+                  "operator": "GreaterThan",
+                  "threshold": 70
+                },
+                "scaleAction": {
+                  "direction": "Increase",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT5M"
+                }
+              },
+              {
+                "metricTrigger": {
+                  "metricName": "Percentage CPU",
+                  "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT5M",
+                  "timeAggregation": "Average",
+                  "operator": "LessThan",
+                  "threshold": 30
+                },
+                "scaleAction": {
+                  "direction": "Decrease",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT10M"
+                }
+              }
+            ]
+          }
+        ],
+        "predictiveAutoscalePolicy": {
+          "scaleMode": "Enabled"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "appGatewayId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+    },
+    "frontendVmssId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]"
+    },
+    "agwIdentityPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env'))), '2023-01-31').principalId]"
+    },
+    "frontendVmssPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env'))), '2023-09-01', 'full').identity.principalId]"
+    },
+    "appGatewayPublicIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', format('pip-agw-{0}', parameters('env'))), '2023-11-01').ipAddress]"
+    }
+  }
+}
