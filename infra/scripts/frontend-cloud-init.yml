@@ -1,0 +1,76 @@
+#cloud-config
+# フロントエンド VM 初期設定: nginx + React ビルド成果物自動配置
+# STORAGE_ACCOUNT_NAME / BACKEND_LB_IP は Bicep 内で置換される
+# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得
+
+packages:
+  - curl
+  - python3
+
+write_files:
+  - path: /etc/nginx/sites-available/library
+    content: |
+      server {
+          listen 80;
+          server_name _;
+          root /var/www/library;
+          index index.html;
+
+          # React SPA のルーティングサポート
+          location / {
+              try_files $uri $uri/ /index.html;
+          }
+
+          # API リバースプロキシ（内部 LB 経由）
+          location /api/ {
+              proxy_pass http://BACKEND_LB_IP:8080;
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+          }
+      }
+
+runcmd:
+  # apt ロック解除待ち後に nginx インストール（unattended-upgrades との競合回避）
+  - |
+    for i in $(seq 1 10); do
+      if apt-get install -y nginx 2>/dev/null; then
+        echo "[cloud-init] nginx installed successfully"
+        break
+      fi
+      echo "[cloud-init] apt lock busy, waiting... attempt $i"
+      sleep 30
+    done
+
+  # nginx 設定
+  - mkdir -p /var/www/library
+  - ln -sf /etc/nginx/sites-available/library /etc/nginx/sites-enabled/library
+  - rm -f /etc/nginx/sites-enabled/default
+  - systemctl enable nginx
+  - systemctl start nginx
+
+  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード
+  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）
+  - |
+    for i in $(seq 1 30); do
+      TOKEN=$(curl -sf \
+        -H "Metadata: true" \
+        "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F" \
+        | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))" 2>/dev/null)
+      if [ -n "$TOKEN" ]; then
+        if curl -sf \
+          -H "Authorization: Bearer $TOKEN" \
+          -H "x-ms-version: 2020-04-08" \
+          "https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/frontend-artifacts/frontend.tar.gz" \
+          -o /tmp/frontend.tar.gz && \
+          tar -xzf /tmp/frontend.tar.gz -C /var/www/library; then
+          echo "[cloud-init] Artifact downloaded and extracted successfully"
+          break
+        fi
+      fi
+      echo "[cloud-init] Retry $i: waiting for managed identity or artifact..."
+      sleep 30
+    done
+  - chown -R www-data:www-data /var/www/library
+  - systemctl restart nginx

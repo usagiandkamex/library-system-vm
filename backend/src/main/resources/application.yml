@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: library-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/librarydb}
+    username: ${DB_USERNAME:libraryuser}
+    password: ${DB_PASSWORD:librarypass}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+
+server:
+  port: 8080
+  forward-headers-strategy: framework
+
+app:
+  jwt:
+    # 本番では Azure Key Vault の spring.cloud.azure.keyvault.secret.endpoint を設定し
+    # ${jwt-signing-key} として Key Vault シークレットを参照する
+    signing-key: ${JWT_SIGNING_KEY:dev-secret-key-at-least-32-characters-long}
+    expiration-ms: 3600000  # 1時間
+
+  azure:
+    keyvault:
+      endpoint: ${AZURE_KEYVAULT_ENDPOINT:}
+
+logging:
+  level:
+    jp.example.library: INFO
+    org.springframework.security: DEBUG
+
+# Application Insights（Azure 環境では APPLICATIONINSIGHTS_CONNECTION_STRING 環境変数を設定）
+applicationinsights:
+  connection-string: ${APPLICATIONINSIGHTS_CONNECTION_STRING:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
