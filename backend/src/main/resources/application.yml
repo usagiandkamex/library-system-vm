@@ -10,6 +10,10 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 2
       connection-timeout: 30000
+      keepalive-time: 30000        # 30秒ごとにコネクションをテスト（DB 復旧後の自動再接続用）
+      connection-test-query: SELECT 1 # コネクション検証クエリ
+      max-lifetime: 600000          # 10分でコネクションを復元（積算小クエリ防止）
+      validation-timeout: 5000      # 検証タイムアウト 5秒
   jpa:
     hibernate:
       ddl-auto: validate
