@@ -1,8 +1,8 @@
 # 図書館書籍検索システム — Azure VM デプロイ手順書
 
-**バージョン**: 1.8
+**バージョン**: 1.9
 **対象環境**: Microsoft Azure (Japan East)
-**最終更新**: 2026-06-11
+**最終更新**: 2026-06-23
 **分類**: 社外秘
 
 ---
@@ -119,6 +119,8 @@ cd book-system-vm
 ### 3.2 バックエンド（Spring Boot）のビルド
 
 ```powershell
+# リポジトリルートに移動してからビルド
+cd (git rev-parse --show-toplevel)
 cd backend
 mvn package -DskipTests
 # 成果物確認: target/library-*.jar
@@ -127,7 +129,9 @@ mvn package -DskipTests
 ### 3.3 フロントエンド（React）のビルド
 
 ```powershell
-cd ../frontend
+# リポジトリルートに移動してからビルド
+cd (git rev-parse --show-toplevel)
+cd frontend
 npm ci
 npm run build
 # 成果物確認: dist/ に index.html と assets/ が生成されること
@@ -185,6 +189,8 @@ VMSS 起動時に Blob Storage からアーティファクトを取得するた�
 先にストレージを作成してアーティファクトをアップロードします。
 
 ```powershell
+# リポジトリルートに戻ってから infra へ移動（どのサブディレクトリからでも動作）
+cd (git rev-parse --show-toplevel)
 cd infra
 
 # ストレージアカウントのみ作成
@@ -215,40 +221,27 @@ Start-Sleep -Seconds 90
 
 ### 4.4 アーティファクトのアップロード
 
+> **注意**: `applicationinsights-agent.jar` はバックエンド起動に **必須** です。欠落すると Java VM が起動直後にクラッシュします（`scripts/deploy-artifacts.ps1` がまとめて処理します）。
+
 ```powershell
 cd ..  # リポジトリルートへ戻る
 
-# バックエンド JAR（ワイルドカードを PowerShell で解決してから渡す）
-$JarFile = (Get-ChildItem backend/target/library-*.jar | Select-Object -First 1).FullName
-az storage blob upload `
-  --account-name $StorageAccountName `
-  --container-name backend-artifacts `
-  --name library.jar `
-  --file $JarFile `
-  --auth-mode login `
-  --overwrite
-
-# フロントエンド成果物（Windows 標準搭載の tar で tar.gz に固める）
-tar -czf "$env:TEMP\frontend.tar.gz" -C frontend/dist .
-az storage blob upload `
-  --account-name $StorageAccountName `
-  --container-name frontend-artifacts `
-  --name frontend.tar.gz `
-  --file "$env:TEMP\frontend.tar.gz" `
-  --auth-mode login `
-  --overwrite
+# 3 点すべてをアップロード（library.jar / applicationinsights-agent.jar / frontend.tar.gz）
+.\scripts\deploy-artifacts.ps1 -Env prod -UploadOnly
 ```
-
-> **注意**: `az storage blob upload` はワイルドカードを展開できないため、JAR は `Get-ChildItem` でパスを解決しています。`tar` は Windows 10 以降標準搭載のコマンドで利用できます。
 
 ### 4.5 Phase 1 デプロイ実行（TLS なし・HTTP のみ）
 
 ```powershell
+# リポジトリルートに戻ってから infra へ移動
+cd (git rev-parse --show-toplevel)
 cd infra
+# deployDcr=false: LAW テーブルが未初期化のため DCR・アラートルールをスキップ（Phase 2 で作成）
 az deployment sub create `
   --location japaneast `
   --template-file main.bicep `
   --parameters main.bicepparam `
+  --parameters deployDcr=false `
   --name "deploy-phase1-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 ```
 
@@ -287,33 +280,53 @@ az vm run-command invoke `
 
 cloud-init が失敗した場合は以下を実行してください。`$env:DB_ADMIN_PASSWORD` には手順 4.2 で設定した値を使用します。
 
-> **注意**: `az vm run-command invoke` の `--scripts @"..."@` 形式は Azure CLI の JSON エンコード時に引用符が破損します。以下のように Base64 経由で渡してください。
+> **注意**: PowerShell で `az vm run-command invoke --scripts "..."` を使う場合、`\"` を含むスクリプトは文字列が途中で切れます。
+> ヒアストリング `@'...'@` で変数に格納し `@filepath` 経由で渡す（以下の方法）か、Base64 エンコードして渡してください。
 
 ```powershell
-# DB VM で直接 DB セットアップを実行（Base64 経由で引用符破損を回避）
+# DB VM で直接 DB セットアップを実行（一時ファイル経由で引用符破損を回避）
+# ※ Azure VM 起動直後の unattended-upgrades による dpkg ロック競合も考慮した完全版
 $dbScript = @'
-set -e
-sudo -u postgres psql -c "SELECT 1 FROM pg_database WHERE datname='librarydb'" | grep -q 1 || \
-  sudo -u postgres psql -c "CREATE DATABASE librarydb;"
-sudo -u postgres psql -c "SELECT 1 FROM pg_roles WHERE rolname='libraryuser'" | grep -q 1 || \
-  sudo -u postgres psql -c "CREATE USER libraryuser WITH PASSWORD 'DB_PLACEHOLDER';"
+#!/bin/bash
+# dpkg ロック解放待ち（unattended-upgrades との競合回避）
+while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do echo "Waiting for dpkg lock..."; sleep 10; done
+# PostgreSQL 16 インストール（未インストールの場合）
+if ! command -v psql >/dev/null 2>&1; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=300 -y curl ca-certificates lsb-release
+  install -d /usr/share/postgresql-common/pgdg
+  curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+  sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+  DEBIAN_FRONTEND=noninteractive apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=300 -y postgresql-16
+  systemctl enable postgresql@16-main
+  systemctl start postgresql@16-main
+  sleep 15
+fi
+# DB・ユーザー作成
+sudo -u postgres psql -c "SELECT 1 FROM pg_database WHERE datname='librarydb'" | grep -q 1 || sudo -u postgres psql -c "CREATE DATABASE librarydb;"
+sudo -u postgres psql -c "SELECT 1 FROM pg_roles WHERE rolname='libraryuser'" | grep -q 1 || sudo -u postgres psql -c "CREATE USER libraryuser WITH PASSWORD 'DB_PLACEHOLDER';"
 sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE librarydb TO libraryuser;"
 sudo -u postgres psql -d librarydb -c "GRANT ALL ON SCHEMA public TO libraryuser;"
 sudo -u postgres psql -d librarydb -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO libraryuser;"
 sudo -u postgres psql -d librarydb -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO libraryuser;"
-echo 'DB primary setup complete'
+# リモート接続許可
+sed -i "s/^#*listen_addresses.*/listen_addresses = '*'/" /etc/postgresql/16/main/postgresql.conf
+grep -q 10.1.1.0/24 /etc/postgresql/16/main/pg_hba.conf || echo "host all all 10.1.1.0/24 scram-sha-256" >> /etc/postgresql/16/main/pg_hba.conf
+systemctl restart postgresql@16-main
+echo "DB primary setup complete"
 '@
 
-# DB_PLACEHOLDER を実際のパスワードに置換してから Base64 エンコード
-$dbScript = $dbScript -replace 'DB_PLACEHOLDER', $env:DB_ADMIN_PASSWORD
-$b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($dbScript))
+# DB_PLACEHOLDER を実際のパスワードに置換して一時ファイルに保存
+($dbScript -replace 'DB_PLACEHOLDER', $env:DB_ADMIN_PASSWORD) | Set-Content "$env:TEMP\db-setup.sh" -Encoding UTF8
 
 az vm run-command invoke `
   --resource-group rg-library-prod `
   --name vm-db-primary-prod `
   --command-id RunShellScript `
-  --scripts "echo $b64 | base64 -d | bash" `
+  --scripts "@$env:TEMP\db-setup.sh" `
   --query "value[0].message" -o tsv
+
+Remove-Item "$env:TEMP\db-setup.sh" -Force
 ```
 
 > **重要**: `libraryuser` のパスワードは Bicep デプロイ時の `dbAdminPassword` パラメータ（= `$env:DB_ADMIN_PASSWORD`）と必ず一致させてください。
@@ -459,28 +472,29 @@ Write-Host "TLS Cert Secret ID: $TlsCertSecretId"
 
 TLS 証明書を AGW に適用して HTTPS を有効化します。
 
+> **重要**: Phase 2 は Phase 1 で DB VM が作成済みの状態で実行します。Azure は既存 VM の `osProfile.customData` 変更を禁止しているため、`deployDbVms=false` を必ず指定してください。
+
 ```powershell
+# DB プライマリ VM の現在の IP を取得（Dynamic 割り当てのため毎回確認）
+$DbPrimaryIp = az network nic show `
+  --resource-group rg-library-prod `
+  --name nic-db-primary-prod `
+  --query "ipConfigurations[0].privateIPAddress" -o tsv
+Write-Host "DB Primary IP: $DbPrimaryIp"
+
+# リポジトリルートに戻ってから infra へ移動
+cd (git rev-parse --show-toplevel)
 cd infra
+# deployDbVms=false: Phase 1 で作成済みの DB VM を変更しない（customData 変更不可のため必須）
 az deployment sub create `
   --location japaneast `
   --template-file main.bicep `
   --parameters main.bicepparam `
   --parameters tlsCertSecretId=$TlsCertSecretId `
+  --parameters deployDbVms=false `
+  --parameters existingDbPrimaryIp=$DbPrimaryIp `
   --name "deploy-phase2-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 ```
-
-> **既存環境への再適用時（DB VM が既に存在する場合）**: Azure は一度作成した VM の `osProfile.customData` の変更を禁止しています。DB VM を再作成せずに AGW/VMSS のみ更新したい場合は、以下のように `deployDbVms=false` を追加してください。
-> ```powershell
-> az deployment sub create `
->   --location japaneast `
->   --template-file main.bicep `
->   --parameters main.bicepparam `
->   --parameters tlsCertSecretId=$TlsCertSecretId `
->   --parameters deployDbVms=false `
->   --parameters existingDbPrimaryIp=10.1.2.5 `
->   --name "deploy-phase2-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-> ```
-> フルスクラッチ（RG 削除後の初回デプロイ）の場合はこのパラメータ不要です（デフォルト `true`）。
 
 デプロイ完了後、AGW に以下が追加されます：
 - HTTPS リスナー（port 443）＋ Key Vault 証明書
@@ -495,25 +509,15 @@ az deployment sub create `
 手順 5.4 で実施済みの場合はスキップできます。
 コードを更新してデプロイし直す場合は以下を実行します。
 
+> **注意**: 以下のスクリプトは `library.jar`・`applicationinsights-agent.jar`・`frontend.tar.gz` の 3 点をアップロードします。  
+> `applicationinsights-agent.jar` はバックエンド起動に **必須** です（欠落すると Java VM が起動直後にクラッシュします）。
+
 ```powershell
-# ストレージアカウント名を確認
-$StorageAccountName = az storage account list `
-  --resource-group rg-library-prod `
-  --query "[0].name" -o tsv
-
-# バックエンド JAR（ワイルドカードを PowerShell で解決してから渡す）
-$JarFile = (Get-ChildItem backend/target/library-*.jar | Select-Object -First 1).FullName
-az storage blob upload `
-  --account-name $StorageAccountName --container-name backend-artifacts `
-  --name library.jar --file $JarFile `
-  --auth-mode login --overwrite
-
-# フロントエンド（Windows 標準搭載の tar で tar.gz に固める）
-tar -czf "$env:TEMP\frontend.tar.gz" -C frontend/dist .
-az storage blob upload `
-  --account-name $StorageAccountName --container-name frontend-artifacts `
-  --name frontend.tar.gz --file "$env:TEMP\frontend.tar.gz" `
-  --auth-mode login --overwrite
+# リポジトリルートに移動してからスクリプトを実行
+cd (git rev-parse --show-toplevel)
+# deploy-artifacts.ps1 がすべてのアーティファクトをまとめて処理する
+# （library.jar / applicationinsights-agent.jar / frontend.tar.gz）
+.\scripts\deploy-artifacts.ps1 -Env prod -UploadOnly
 ```
 
 ---
@@ -548,6 +552,11 @@ $BackendIds = az vmss list-instances `
 Write-Host "Frontend IDs: $FrontendIds"
 Write-Host "Backend IDs:  $BackendIds"
 ```
+
+> **AIOps / Chaos Studio 利用者へ**: バックエンド VMSS インスタンス ID が変わった場合、`chaos-studio.bicep` の `backendVmssInstanceIds` パラメータも更新が必要です。  
+> `az vmss list-instances` で取得した ID を `backendVmssInstanceIds=[X,Y]` として `chaos-studio.bicep` を再デプロイしてください。  
+> 古い ID のままでは Chaos Studio 実験実行時に `Unable to find healthy agents` エラーになります。  
+> 詳細は [aiops-deploy-guide.md](aiops-deploy-guide.md) §3.5.1 を参照してください。
 
 ### 9.2 cloud-init 完了確認
 
@@ -714,7 +723,16 @@ az vmss run-command invoke `
 
 ### 10.4 フロントエンド画面確認
 
-ブラウザで `https://<AGW の IP>` にアクセスし確認します（自己署名証明書の警告は無視）：
+まず AGW のパブリック IP を確認します：
+
+```powershell
+az network public-ip show `
+  --resource-group rg-library-prod `
+  --name pip-agw-prod `
+  --query ipAddress -o tsv
+```
+
+ブラウザで `https://<上記の IP>` にアクセスし確認します（自己署名証明書の警告は無視）：
 
 - [ ] ログイン画面が表示される
 - [ ] `user01` / `Password@123` でログインできる
@@ -742,6 +760,9 @@ Heartbeat
 ### 11.1 ビルドとアーティファクトアップロード
 
 ```powershell
+# リポジトリルートに移動
+cd (git rev-parse --show-toplevel)
+
 # バックエンドビルド
 cd backend; mvn package -DskipTests; cd ..
 
@@ -828,6 +849,8 @@ az vmss rolling-upgrade start `
 # 旧バージョンの Bicep に戻してデプロイ
 git checkout <旧コミット> -- infra/
 
+# リポジトリルートに戻ってから infra へ移動
+cd (git rev-parse --show-toplevel)
 cd infra
 az deployment sub create `
   --location japaneast `
@@ -854,11 +877,18 @@ az resource list --resource-group rg-library-prod --output table
 
 > **重要**: フロントエンド VMSS は Application Gateway のバックエンドプールを参照しており、AGW 側も VMSS のネットワークインターフェースを通じて VMSS を参照しています。この循環依存が残ったまま `az group delete` を実行すると `ResourceGroupDeletionBlocked` エラーが発生し、RG 削除がブロックされることがあります。
 >
-> **解決策**: `az vmss update --remove` で VMSS 側の参照を切る方法は実際には機能しないことがあります。**AGW 本体を先に削除する**のが最も確実な方法です。
+> **解決策**: VMSS 側の AGW バックエンドプール参照を先に空にしてから AGW を削除します。逆順（AGW 先行削除）では `ApplicationGatewayInUseByVirtualMachineScaleSet` エラーになります。
 
 ```powershell
-# ① AGW を先に削除する（VMSS NIC との依存を断ち切る）
-#    所要時間: 2〜5分
+# ① VMSS の IP 設定から AGW バックエンドプール参照を空にする
+az vmss update `
+  --resource-group rg-library-prod `
+  --name vmss-frontend-prod `
+  --set "virtualMachineProfile.networkProfile.networkInterfaceConfigurations[0].ipConfigurations[0].applicationGatewayBackendAddressPools=[]"
+
+Write-Host "VMSS の AGW 参照を解除しました"
+
+# ② AGW を削除（所要時間: 2〜5分）
 Write-Host "=== AGW 削除中（完了まで数分かかります）==="
 az network application-gateway delete `
   --name agw-library-prod `
@@ -866,9 +896,23 @@ az network application-gateway delete `
 Write-Host "AGW 削除完了"
 ```
 
-> **なぜ AGW 先行削除が有効か**: `az vmss update --remove` は ARM モデルの参照を更新するだけで、AGW 側が保持している NIC への参照は切れません。AGW 本体を削除することで双方向の依存が完全に解消され、後続の `az group delete` がブロックされなくなります。
+> **手順の理由**: AGW は VMSS の NIC を通じてフロントエンドプール (`frontendVmssPool`) を保持しており、VMSS 側の参照を先に切らないと `ApplicationGatewayInUseByVirtualMachineScaleSet` エラーになります。`--set ... =[]` で空配列を設定することで ARM モデルから参照が消え、その後 AGW 削除が通るようになります。
 
-### 13.3 リソースグループの削除
+### 13.3 Log Analytics Workspace の削除（RG 削除前）
+
+> **RG 削除前に実施する理由**: RG 削除後は LAW がソフトデリート状態になり、同名 Workspace の再作成に一時 RG 作成・回復・再削除という複数ステップが必要になります。RG が存在する間に削除すれば `--force` 一発で完結します。
+
+```powershell
+# --force で即時パージ（7日間のソフトデリート保持期間をスキップ）
+az monitor log-analytics workspace delete `
+  --resource-group rg-library-prod `
+  --workspace-name law-library-prod `
+  --force `
+  --yes
+Write-Host "Log Analytics Workspace の削除完了"
+```
+
+### 13.4 リソースグループの削除
 
 ```powershell
 # リソースグループごと一括削除（VM・VMSS・Storage・VNet 等を含む）
@@ -881,7 +925,7 @@ az group show --name rg-library-prod --query "properties.provisioningState" -o t
 # 'Deleting' → しばらくすると 'ResourceGroupNotFound' に変われば削除完了
 ```
 
-### 13.4 Key Vault のパージ（完全削除）
+### 13.5 Key Vault のパージ（完全削除）
 
 > **注意**: Key Vault はソフトデリート（soft-delete）が有効なため、リソースグループ削除後も **90日間** は「削除済み Vault」として残存します。
 >
@@ -916,39 +960,6 @@ Write-Host "Key Vault のパージ完了"
 2. **保持期間を待つ**: `scheduledPurgeDate` を過ぎると自動的にパージされ、同名の KV が作成可能になる
 
 > **Bicep 設計上の注意**: `infra/modules/keyvault.bicep` では現在 `enablePurgeProtection: false` を設定しており、RG 削除後に同名 KV がソフトデリートされても `az keyvault purge` でパージ可能です。また、KV 名のシード値（`uniqueString` の第2引数）を変更すると別名が生成されるため、パージ不要でフルスクラッチ再構築できます（例: `'v3'` → `'v4'`）。
-
-### 13.5 Log Analytics Workspace のパージ（完全削除）
-
-> **Key Vault との違い**: LAW のソフトデリートはデフォルト **7日間** です。Key Vault と異なりパージ保護の強制適用はなく、以下の手順で即時パージが可能です。同名の Workspace を再作成したい場合はすぐに対応できます。
-
-> **⚠️ 重要**: §13.2 でリソースグループを削除した後は、Workspace はソフトデリート状態になります。`--resource-group rg-library-prod` を直接指定しても RG がすでに存在しないためエラーになります。以下の手順で RG を一時再作成して回復・削除してください。
-
-```powershell
-# ① 削除済み Workspace の確認
-az monitor log-analytics workspace list-deleted-workspaces `
-  --query "[?name=='law-library-prod'].{name:name, deletedTime:properties.deletedTime}" -o table 2>&1
-
-# ② RG を一時再作成（Workspace を回復するために必要）
-az group create --name rg-library-prod --location japaneast --output none
-
-# ③ ソフトデリートされた Workspace を回復（アクティブ状態に戻す）
-az monitor log-analytics workspace recover `
-  --resource-group rg-library-prod `
-  --workspace-name law-library-prod
-
-# ④ 完全削除（--force で即時パージ、保持期間を待たずに実行可能）
-az monitor log-analytics workspace delete `
-  --resource-group rg-library-prod `
-  --workspace-name law-library-prod `
-  --force `
-  --yes
-Write-Host "Log Analytics Workspace のパージ完了"
-
-# ⑤ 一時 RG も削除
-az group delete --name rg-library-prod --yes --no-wait
-```
-
-> **注意**: `--force-delete` フラグは Azure CLI のバージョンによって存在しない場合があります。`--force` フラグを使用してください（`--force` は soft-delete の保持期間をスキップしてパージします）。
 
 ### 13.6 ローカルの一時ファイル削除
 
@@ -1009,6 +1020,7 @@ az keyvault list-deleted --query "[?starts_with(name, 'kv-prod-')].{name:name, p
 | `Heartbeat` クエリで結果が返らない（Log Analytics Workspace） | AMA (Azure Monitor Agent) は動作していても DCR（Data Collection Rule）がリソースに関連付けられていないと LAW にデータを送信しない | `az monitor data-collection rule list --resource-group <RG名>` で DCR が存在するか確認する。存在しない場合は REST API 経由で作成し (`az rest --method PUT`) 、各 VMSS・VM に `az monitor data-collection rule association create` で関連付ける。Bicep 恒久対応として `infra/modules/monitoring.bicep` に DCR リソース定義を追加し `infra/modules/dcr-associations.bicep` で関連付けを管理する |
 | バックエンドが `Connection to 10.1.2.5:5432 refused` で起動失敗する（フルスクラッチ再デプロイ後） | DB VM の `postgresql.conf` の `listen_addresses = 'localhost'` がデフォルトのためリモート接続を拒否。また `pg_hba.conf` にバックエンドサブネット（`10.1.1.0/24`）のエントリがない | `infra/modules/db-vms.bicep` の cloud-init に `listen_addresses='*'` 変更と `pg_hba.conf` バックエンドサブネット追加を組み込み済み（再デプロイ後は自動適用）。既存 VM への即時対応は §4.7 手動リカバリを参照 |
 | `az vm run-command invoke --scripts @"..."@` でシェルスクリプトの引用符が破損する | Azure CLI が `@"..."@` 内の二重引用符を JSON エンコードする際にネストして `sed` 等のコマンドが壊れる | `@'...'@`（シングルクォート here-string）でスクリプトを変数に格納し、Base64 エンコードして `--scripts "echo $b64 | base64 -d | bash"` の形式で渡す（§4.7 手動リカバリ参照） |
+| オートスケールで追加された新規 VMSS インスタンスで `library-app` が起動しない（`inactive`） | VMSS の `customData`（cloud-init）が現在のモデルに含まれていない、または VMSS システム割り当て MSI が Key Vault Secrets User ロールを持っていないため、cloud-init が KV シークレットを取得できず `/etc/library-app/env` が空（0 バイト）のまま | (1) VMSS のシステム割り当て MSI に KV Secrets User ロールを付与: `az role assignment create --role "Key Vault Secrets User" --assignee-object-id <VMSS_SYSTEM_MSI_PRINCIPAL_ID> --scope <KV_RESOURCE_ID>`。(2) 新規インスタンスに `scripts/setup-env-only.sh` を run-command で実行して env を設定する。今後のスケールアウト後は `deploy-phase3-aiops.ps1` 等から同スクリプトを自動実行するか、VMSS の customData を更新するかのいずれかで対応する |
 
 ### ログ確認コマンド集
 
@@ -1083,4 +1095,5 @@ az vmss run-command invoke `
 | 1.6 | 2026-06-09 | `keyvault.bicep` の `enablePurgeProtection: false` に変更・KV 名シード値を `'v3'` に変更（フルスクラッチ再構築時の同名 KV 競合を回避）。§7 Phase 2 に `deployDbVms` パラメータの説明を追記 |
 | 1.7 | 2026-06-09 | §13.2「削除前の事前クリーンアップ（VMSS ↔ AGW 循環依存の解消）」を新規追加。DCR アソシエーション削除・VMSS から AGW バックエンドプール参照削除の手順を追加し、`ResourceGroupDeletionBlocked` エラーを事前に回避する |
 | 1.8 | 2026-06-11 | §4.7 手動リカバリコマンドを Base64 経由方式に修正（`@"..."@` の引用符破損問題を回避）。§14 トラブルシューティングに PostgreSQL リモート接続拒否・`az vm run-command` 引用符破損問題を追記。`infra/modules/db-vms.bicep` の cloud-init に `listen_addresses='*'` および `pg_hba.conf` バックエンドサブネット設定を追加（恒久対応）。§6.3 KV 証明書インポートの伝播待ち時間を 30 秒 → 60 秒に修正 |
+| 1.9 | 2026-06-23 | §14 トラブルシューティングに「スケールアウト後の新規インスタンスで library-app が起動しない」問題を追記。VMSS システム割り当て MSI への KV Secrets User ロール付与が必要なことを記載。`infra/modules/chaos-studio.bicep` の US1 VM Stop 実験の instances および US3 DB Stop 実験の Shutdown-1.0 capability 登録追加。`infra/deploy-phase3-aiops.ps1` に backendVmssInstanceIds 自動取得ロジックを追加 |
 
