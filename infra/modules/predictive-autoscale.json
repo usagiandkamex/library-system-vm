@@ -1,0 +1,119 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.43.8.12551",
+      "templateHash": "689621206525205340"
+    }
+  },
+  "parameters": {
+    "backendVmssName": {
+      "type": "string",
+      "metadata": {
+        "description": "Backend VMSS 名"
+      }
+    },
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "デプロイリージョン"
+      }
+    },
+    "env": {
+      "type": "string",
+      "metadata": {
+        "description": "環境識別子（prod 等）"
+      }
+    },
+    "scaleMode": {
+      "type": "string",
+      "defaultValue": "ForecastOnly",
+      "allowedValues": [
+        "ForecastOnly",
+        "Enabled"
+      ],
+      "metadata": {
+        "description": "予測オートスケールモード: ForecastOnly（観測のみ）または Enabled（実際にスケール）"
+      }
+    },
+    "minInstances": {
+      "type": "int",
+      "defaultValue": 2,
+      "metadata": {
+        "description": "最小インスタンス数"
+      }
+    },
+    "maxInstances": {
+      "type": "int",
+      "defaultValue": 10,
+      "metadata": {
+        "description": "最大インスタンス数"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/autoscalesettings",
+      "apiVersion": "2022-10-01",
+      "name": "[format('autoscale-backend-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "targetResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+        "enabled": true,
+        "profiles": [
+          {
+            "name": "DefaultProfile",
+            "capacity": {
+              "minimum": "[string(parameters('minInstances'))]",
+              "maximum": "[string(parameters('maxInstances'))]",
+              "default": "[string(parameters('minInstances'))]"
+            },
+            "rules": [
+              {
+                "metricTrigger": {
+                  "metricName": "Percentage CPU",
+                  "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT5M",
+                  "timeAggregation": "Average",
+                  "operator": "GreaterThan",
+                  "threshold": 70
+                },
+                "scaleAction": {
+                  "direction": "Increase",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT5M"
+                }
+              },
+              {
+                "metricTrigger": {
+                  "metricName": "Percentage CPU",
+                  "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+                  "timeGrain": "PT1M",
+                  "statistic": "Average",
+                  "timeWindow": "PT10M",
+                  "timeAggregation": "Average",
+                  "operator": "LessThan",
+                  "threshold": 30
+                },
+                "scaleAction": {
+                  "direction": "Decrease",
+                  "type": "ChangeCount",
+                  "value": "1",
+                  "cooldown": "PT10M"
+                }
+              }
+            ]
+          }
+        ],
+        "predictiveAutoscalePolicy": {
+          "scaleMode": "[parameters('scaleMode')]"
+        }
+      }
+    }
+  ]
+}
