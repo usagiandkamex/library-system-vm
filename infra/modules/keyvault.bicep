@@ -15,9 +15,12 @@ param dbAdminPassword string
 @description('バックエンドサブネット リソース ID（KV ネットワーク ACL 許可用）')
 param backendSubnetId string
 
+@description('Key Vault 名のシード値（uniqueString の第2引数として使用）')
+param kvNameSeed string
+
 // ── Key Vault ────────────────────────────────────
 resource kv 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: 'kv-${env}-${take(uniqueString(resourceGroup().id, 'v4'), 8)}'
+  name: 'kv-${env}-${take(uniqueString(resourceGroup().id, kvNameSeed), 8)}'
   location: location
   properties: {
     sku: {

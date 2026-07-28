@@ -84,12 +84,13 @@ resource dbPrimary 'Microsoft.Compute/virtualMachines@2023-09-01' = {
 # DB プライマリ VM 初期設定: PostgreSQL 16 インストール + librarydb/libraryuser 作成
 # DB_USER_PASSWORD は Bicep 内で置換される
 runcmd:
-  - apt-get install -y curl ca-certificates lsb-release
+  # Azure VM 起動直後の unattended-upgrades による dpkg ロック競合を回避（最大60秒待機）
+  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=60 -y curl ca-certificates lsb-release
   - install -d /usr/share/postgresql-common/pgdg
   - curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
   - sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
   - apt-get update
-  - apt-get install -y postgresql-16
+  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=300 -y postgresql-16
   - systemctl enable postgresql@16-main
   - systemctl start postgresql@16-main
   # PostgreSQL 起動完了待ち（最大 60 秒）
@@ -163,12 +164,13 @@ resource dbReplica 'Microsoft.Compute/virtualMachines@2023-09-01' = {
       customData: base64('''
 #cloud-config
 runcmd:
-  - apt-get install -y curl ca-certificates lsb-release
+  # Azure VM 起動直後の unattended-upgrades による dpkg ロック競合を回避（最大60秒待機）
+  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=60 -y curl ca-certificates lsb-release
   - install -d /usr/share/postgresql-common/pgdg
   - curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
   - sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
   - apt-get update
-  - apt-get install -y postgresql-16
+  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=300 -y postgresql-16
   - systemctl enable postgresql@16-main
   - systemctl start postgresql@16-main
   # リモート接続許可: フェイルオーバー昇格後にバックエンドから接続できるよう設定

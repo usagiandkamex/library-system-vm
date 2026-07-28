@@ -80,8 +80,90 @@ resource ruleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionG
           }
         ]
       }
+      {
+        // Chaos Studio Agent が Azure Service Bus (AMQP) 経由でハートビートを送信するために必要。
+        // ポート 443 の HTTPS のほか AMQP 5671 も使用される。
+        ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
+        name: 'AllowChaosAgentServiceBus'
+        priority: 300
+        action: { type: 'Allow' }
+        rules: [
+          {
+            ruleType: 'NetworkRule'
+            name: 'AllowAMQP'
+            ipProtocols: ['TCP']
+            sourceAddresses: ['10.1.0.0/16']
+            destinationAddresses: ['ServiceBus']
+            destinationPorts: ['5671', '443']
+          }
+          {
+            ruleType: 'NetworkRule'
+            name: 'AllowChaosAzureMonitor'
+            ipProtocols: ['TCP']
+            sourceAddresses: ['10.1.0.0/16']
+            destinationAddresses: ['AzureMonitor']
+            destinationPorts: ['5671', '443']
+          }
+        ]
+      }
+      {
+        // Chaos Agent ハンドラコントロール用: 特定 IP (Japan East Service Bus relay) への AMQP
+        ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
+        name: 'AllowChaosAgentAMQP'
+        priority: 310
+        action: { type: 'Allow' }
+        rules: [
+          {
+            ruleType: 'NetworkRule'
+            name: 'AllowHandlerControl5671'
+            ipProtocols: ['TCP']
+            sourceAddresses: ['10.1.0.0/16']
+            destinationAddresses: ['20.43.64.69']
+            destinationPorts: ['5671']
+          }
+        ]
+      }
     ]
   }
+}
+
+// ── Application Rule Collection Group (FQDN ベース) ──────────
+// Network Rule の ServiceBus タグが解決できない場合の補完として FQDN で許可する
+resource appRuleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollectionGroups@2023-11-01' = {
+  parent: fwPolicy
+  name: 'DefaultApplicationRuleCollectionGroup'
+  properties: {
+    priority: 400
+    ruleCollections: [
+      {
+        ruleCollectionType: 'FirewallPolicyFilterRuleCollection'
+        name: 'AllowChaosAgentFQDN'
+        priority: 320
+        action: { type: 'Allow' }
+        rules: [
+          {
+            ruleType: 'ApplicationRule'
+            name: 'AllowServiceBusFQDN'
+            sourceAddresses: ['10.1.0.0/16']
+            targetFqdns: ['*.servicebus.windows.net']
+            protocols: [
+              { protocolType: 'Https', port: 443 }
+            ]
+          }
+          {
+            ruleType: 'ApplicationRule'
+            name: 'AllowChaosStudioFQDN'
+            sourceAddresses: ['10.1.0.0/16']
+            targetFqdns: ['*.azure.com', 'management.azure.com']
+            protocols: [
+              { protocolType: 'Https', port: 443 }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  dependsOn: [ruleCollectionGroup]
 }
 
 // ── Azure Firewall（Standard SKU） ──────────────

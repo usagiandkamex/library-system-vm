@@ -8,6 +8,21 @@ packages:
   - python3
 
 runcmd:
+  # libssl1.1 インストール（ChaosLinuxAgent の依存ライブラリ）
+  # Ubuntu 22.04 には libssl3 しか含まれないため、旧バージョンを手動インストール
+  - |
+    if dpkg -l libssl1.1 2>/dev/null | grep -q '^ii'; then
+      echo "[cloud-init] libssl1.1 already installed"
+    else
+      wget -q http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb \
+        -O /tmp/libssl1.1.deb \
+        && dpkg -i /tmp/libssl1.1.deb \
+        && rm -f /tmp/libssl1.1.deb \
+        && ldconfig \
+        && echo "[cloud-init] libssl1.1 installed" \
+        || echo "[cloud-init] libssl1.1 install failed (non-fatal)"
+    fi
+
   # Microsoft OpenJDK 21 インストール（apt ロック解除待ち後）
   - |
     for i in $(seq 1 10); do
@@ -45,7 +60,7 @@ runcmd:
     Type=simple
     User=azureuser
     WorkingDirectory=/opt/library-app
-    ExecStart=/usr/bin/java -jar /opt/library-app/library.jar
+    ExecStart=/usr/bin/java -javaagent:/opt/library-app/applicationinsights-agent.jar -jar /opt/library-app/library.jar
     EnvironmentFile=/etc/library-app/env
     Restart=always
     RestartSec=10
@@ -113,9 +128,14 @@ runcmd:
           -H "Authorization: Bearer $TOKEN" \
           -H "x-ms-version: 2020-04-08" \
           "https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/library.jar" \
-          -o /opt/library-app/library.jar; then
+          -o /opt/library-app/library.jar && \
+         curl -sf \
+          -H "Authorization: Bearer $TOKEN" \
+          -H "x-ms-version: 2020-04-08" \
+          "https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/applicationinsights-agent.jar" \
+          -o /opt/library-app/applicationinsights-agent.jar; then
           echo "[cloud-init] JAR downloaded successfully"
-          chown azureuser:azureuser /opt/library-app/library.jar
+          chown azureuser:azureuser /opt/library-app/library.jar /opt/library-app/applicationinsights-agent.jar
           break
         fi
       fi
@@ -123,3 +143,105 @@ runcmd:
       sleep 30
     done
   - systemctl start library-app
+
+  # -----------------------------------------------------------------------
+  # AMA 1.42.0 バグ対策: \Memory\Available MBytes の telegraf conf が自動生成されない
+  # VMSS スケールアウト時の新インスタンスにも対応するため systemd service で自動修正
+  # -----------------------------------------------------------------------
+  - |
+    cat > /usr/local/bin/fix-ama-memory-conf.sh << 'SCRIPT'
+#!/bin/bash
+# AMA 1.42.0 バグ対策:
+#   1) \Memory\Available MBytes の telegraf.d conf が未生成
+#   2) telegraf.conf の namepass に mem_total/mem_mdsd_la_perf が未追加
+# AMA インストール後に両ファイルを修正して telegraf を再起動する
+DCR_ID="dcr-621680b5a6844ca4847b0e21033786d1"
+for i in $(seq 1 60); do
+  TELEGRAF_D=$(ls -d /var/lib/waagent/Microsoft.Azure.Monitor.AzureMonitorLinuxAgent-*/config/telegraf_configs/telegraf.d/ 2>/dev/null | head -1)
+  [ -n "$TELEGRAF_D" ] && break
+  echo "[fix-ama-memory] ($i/60) AMA not ready, waiting 30s..."
+  sleep 30
+done
+if [ -z "$TELEGRAF_D" ]; then
+  echo "[fix-ama-memory] ERROR: AMA telegraf.d not found after 30 minutes"
+  exit 1
+fi
+TELEGRAF_CONF="${TELEGRAF_D%telegraf.d/}telegraf.conf"
+# 1. memory-dcr conf の作成（idempotent）
+CONF_FILE="${TELEGRAF_D}/memory-dcr-${DCR_ID}.conf"
+if ! [ -s "$CONF_FILE" ]; then
+  echo 'W1tpbnB1dHMubWVtXV0KICBmaWVsZHBhc3MgPSBbImF2YWlsYWJsZSJdCiAgaW50ZXJ2YWwgPSAiMzBzIgoKICBbaW5wdXRzLm1lbS50YWdzXQogICAgY29uZmlndXJhdGlvbklkPSJkY3ItNjIxNjgwYjVhNjg0NGNhNDg0N2IwZTIxMDMzNzg2ZDEiCgpbW3Byb2Nlc3NvcnMucmVuYW1lXV0KICBuYW1lcGFzcyA9IFsibWVtIl0KCiAgW1twcm9jZXNzb3JzLnJlbmFtZS5yZXBsYWNlXV0KICAgIG1lYXN1cmVtZW50ID0gIm1lbSIKICAgIGRlc3QgPSAiQXp1cmUuVk0uTGludXguR3Vlc3RNZXRyaWNzIgoKICBbW3Byb2Nlc3NvcnMucmVuYW1lLnJlcGxhY2VdXQogICAgZmllbGQgPSAiYXZhaWxhYmxlIgogICAgZGVzdCA9ICJtZW0vYXZhaWxhYmxlIgoKW1twcm9jZXNzb3JzLnJlbmFtZV1dCiAgbmFtZXBhc3MgPSBbIm1lbV9tZHNkX2xhX3BlcmYiXQoKICBbW3Byb2Nlc3NvcnMucmVuYW1lLnJlcGxhY2VdXQogICAgZmllbGQgPSAiYXZhaWxhYmxlIgogICAgZGVzdCA9ICJBdmFpbGFibGUgTUJ5dGVzIgoKW1thZ2dyZWdhdG9ycy5iYXNpY3N0YXRzXV0KICBuYW1lcGFzcyA9IFsibWVtX21kc2RfbGFfcGVyZiJdCiAgcGVyaW9kID0gIjYwcyIKICBkcm9wX29yaWdpbmFsID0gdHJ1ZQogIGZpZWxkcGFzcyA9IFsiQXZhaWxhYmxlIE1CeXRlcyJdCiAgc3RhdHMgPSBbIm1lYW4iLCAibWF4IiwgIm1pbiIsICJzdW0iLCAiY291bnQiXQ==' | base64 -d > "$CONF_FILE"
+  echo "[fix-ama-memory] conf created: $CONF_FILE"
+else
+  echo "[fix-ama-memory] conf already exists, skip"
+fi
+# 2. telegraf.conf の namepass に mem_total と mem_mdsd_la_perf を追加（idempotent）
+if [ -f "$TELEGRAF_CONF" ] && ! grep -q '"mem_total"' "$TELEGRAF_CONF"; then
+  sed -i 's/"cpu_mdsd_la_perf"\]/"cpu_mdsd_la_perf", "mem_total", "mem_mdsd_la_perf"]/' "$TELEGRAF_CONF"
+  echo "[fix-ama-memory] telegraf.conf namepass updated"
+else
+  echo "[fix-ama-memory] telegraf.conf namepass already has mem entries or file not found, skip"
+fi
+# 3. telegraf を再起動して新 conf を読み込む
+pkill telegraf 2>/dev/null || true
+sleep 5
+systemctl restart azuremonitoragent
+echo "[fix-ama-memory] AMA restarted"
+SCRIPT
+    chmod +x /usr/local/bin/fix-ama-memory-conf.sh
+  - |
+    cat > /etc/systemd/system/fix-ama-memory.service << 'EOF'
+    [Unit]
+    Description=Fix AMA 1.42.0 missing memory telegraf conf (bug workaround)
+    After=multi-user.target
+
+    [Service]
+    Type=oneshot
+    ExecStart=/usr/local/bin/fix-ama-memory-conf.sh
+    RemainAfterExit=yes
+    StandardOutput=journal
+    StandardError=journal
+
+    [Install]
+    WantedBy=multi-user.target
+    EOF
+  - systemctl daemon-reload
+  - systemctl enable fix-ama-memory.service
+  - systemctl start --no-block fix-ama-memory.service
+
+  # -----------------------------------------------------------------------
+  # AMA 1.42.0 Perf データ代替収集: DCE Logs Ingestion API 経由で LAW Perf_CL に送信
+  # AMA の CounterSet/ODS パイプラインが動作しないため、Python スクリプトで直接送信
+  # 送信先: LAW Perf_CL カスタムテーブル (Perf テーブルと同スキーマ)
+  # 認証: VMSS System-Assigned Managed Identity (Monitoring Metrics Publisher)
+  # -----------------------------------------------------------------------
+  - |
+    echo IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiIKTEFXIFBlcmZfQ0wgdGFibGUgZGlyZWN0IGluZ2VzdGlvbiB2aWEgRENFIExvZ3MgSW5nZXN0aW9uIEFQSSArIE1TSQoiIiIKaW1wb3J0IGpzb24sIHRpbWUsIHVybGxpYi5yZXF1ZXN0LCBvcywgc29ja2V0CgpEQ0VfRU5EUE9JTlQgPSAiaHR0cHM6Ly9kY2UtbGlicmFyeS1wcm9kLWNteWsuamFwYW5lYXN0LTEuaW5nZXN0Lm1vbml0b3IuYXp1cmUuY29tIgpEQ1JfSUQgPSAiZGNyLWJkNDg4ZTI2ZGQwYTQxYmNiZGMwYzgzZGM5ZjIzNmZhIgpTVFJFQU0gPSAiQ3VzdG9tLVBlcmZfQ0wiCkFQSV9WRVJTSU9OID0gIjIwMjMtMDEtMDEiCgpkZWYgZ2V0X21zaV90b2tlbigpOgogICAgdXJsID0gImh0dHA6Ly8xNjkuMjU0LjE2OS4yNTQvbWV0YWRhdGEvaWRlbnRpdHkvb2F1dGgyL3Rva2VuP2FwaS12ZXJzaW9uPTIwMTgtMDItMDEmcmVzb3VyY2U9aHR0cHMlM0ElMkYlMkZtb25pdG9yLmF6dXJlLmNvbSUyRiIKICAgIHJlcSA9IHVybGxpYi5yZXF1ZXN0LlJlcXVlc3QodXJsLCBoZWFkZXJzPXsiTWV0YWRhdGEiOiAidHJ1ZSJ9KQogICAgd2l0aCB1cmxsaWIucmVxdWVzdC51cmxvcGVuKHJlcSwgdGltZW91dD01KSBhcyByOgogICAgICAgIHJldHVybiBqc29uLmxvYWRzKHIucmVhZCgpKVsiYWNjZXNzX3Rva2VuIl0KCmRlZiBnZXRfY3B1X3BlcmNlbnQoKToKICAgIHRyeToKICAgICAgICB3aXRoIG9wZW4oIi9wcm9jL3N0YXQiKSBhcyBmOgogICAgICAgICAgICB2MSA9IFtpbnQoeCkgZm9yIHggaW4gZi5yZWFkbGluZSgpLnNwbGl0KClbMTpdXQogICAgICAgIHRpbWUuc2xlZXAoMSkKICAgICAgICB3aXRoIG9wZW4oIi9wcm9jL3N0YXQiKSBhcyBmOgogICAgICAgICAgICB2MiA9IFtpbnQoeCkgZm9yIHggaW4gZi5yZWFkbGluZSgpLnNwbGl0KClbMTpdXQogICAgICAgIGQgPSBbdjJbaV0tdjFbaV0gZm9yIGkgaW4gcmFuZ2UobGVuKHYxKSldCiAgICAgICAgdG90YWwgPSBzdW0oZCkKICAgICAgICBpZGxlID0gZFszXSBpZiBsZW4oZCk+MyBlbHNlIDAKICAgICAgICByZXR1cm4gcm91bmQoKHRvdGFsLWlkbGUpL3RvdGFsKjEwMCwgMikgaWYgdG90YWw+MCBlbHNlIDAuMAogICAgZXhjZXB0OgogICAgICAgIHJldHVybiAwLjAKCmRlZiBnZXRfbWVtX2F2YWlsYWJsZV9tYigpOgogICAgdHJ5OgogICAgICAgIHdpdGggb3BlbigiL3Byb2MvbWVtaW5mbyIpIGFzIGY6CiAgICAgICAgICAgIGZvciBsaW5lIGluIGY6CiAgICAgICAgICAgICAgICBpZiBsaW5lLnN0YXJ0c3dpdGgoIk1lbUF2YWlsYWJsZToiKToKICAgICAgICAgICAgICAgICAgICByZXR1cm4gcm91bmQoaW50KGxpbmUuc3BsaXQoKVsxXSkvMTAyNCwgMikKICAgIGV4Y2VwdDoKICAgICAgICBwYXNzCiAgICByZXR1cm4gMC4wCgpkZWYgZ2V0X2Rpc2tfZnJlZV9wY3QocGF0aD0iLyIpOgogICAgdHJ5OgogICAgICAgIHN0ID0gb3Muc3RhdHZmcyhwYXRoKQogICAgICAgIHRvdGFsID0gc3QuZl9ibG9ja3MgKiBzdC5mX2Zyc2l6ZQogICAgICAgIGF2YWlsID0gc3QuZl9iYXZhaWwgKiBzdC5mX2Zyc2l6ZQogICAgICAgIHJldHVybiByb3VuZChhdmFpbC90b3RhbCoxMDAsIDIpIGlmIHRvdGFsPjAgZWxzZSAwLjAKICAgIGV4Y2VwdDoKICAgICAgICByZXR1cm4gMC4wCgpkZWYgc2VuZF9wZXJmX2RhdGEodG9rZW4sIHJlY29yZHMpOgogICAgdXJsID0gZiJ7RENFX0VORFBPSU5UfS9kYXRhQ29sbGVjdGlvblJ1bGVzL3tEQ1JfSUR9L3N0cmVhbXMve1NUUkVBTX0/YXBpLXZlcnNpb249e0FQSV9WRVJTSU9OfSIKICAgIGJvZHkgPSBqc29uLmR1bXBzKHJlY29yZHMpLmVuY29kZSgidXRmLTgiKQogICAgcmVxID0gdXJsbGliLnJlcXVlc3QuUmVxdWVzdCh1cmwsIGRhdGE9Ym9keSwgbWV0aG9kPSJQT1NUIiwgaGVhZGVycz17CiAgICAgICAgIkF1dGhvcml6YXRpb24iOiBmIkJlYXJlciB7dG9rZW59IiwKICAgICAgICAiQ29udGVudC1UeXBlIjogImFwcGxpY2F0aW9uL2pzb24iCiAgICB9KQogICAgd2l0aCB1cmxsaWIucmVxdWVzdC51cmxvcGVuKHJlcSwgdGltZW91dD0zMCkgYXMgcjoKICAgICAgICByZXR1cm4gci5zdGF0dXMKCmRlZiBtYWluKCk6CiAgICBob3N0bmFtZSA9IHNvY2tldC5nZXRob3N0bmFtZSgpCiAgICBub3cgPSB0aW1lLnN0cmZ0aW1lKCIlWS0lbS0lZFQlSDolTTolUy4wMDBaIiwgdGltZS5nbXRpbWUoKSkKICAgIGNwdSA9IGdldF9jcHVfcGVyY2VudCgpCiAgICBtZW0gPSBnZXRfbWVtX2F2YWlsYWJsZV9tYigpCiAgICBkaXNrID0gZ2V0X2Rpc2tfZnJlZV9wY3QoIi8iKQogICAgcmVjb3JkcyA9IFsKICAgICAgICB7IlRpbWVHZW5lcmF0ZWQiOiBub3csICJDb21wdXRlciI6IGhvc3RuYW1lLCAiT2JqZWN0TmFtZSI6ICJQcm9jZXNzb3IiLCAiQ291bnRlck5hbWUiOiAiJSBQcm9jZXNzb3IgVGltZSIsICJJbnN0YW5jZU5hbWUiOiAiX1RvdGFsIiwgIkNvdW50ZXJWYWx1ZSI6IGNwdX0sCiAgICAgICAgeyJUaW1lR2VuZXJhdGVkIjogbm93LCAiQ29tcHV0ZXIiOiBob3N0bmFtZSwgIk9iamVjdE5hbWUiOiAiTWVtb3J5IiwgIkNvdW50ZXJOYW1lIjogIkF2YWlsYWJsZSBNQnl0ZXMiLCAiSW5zdGFuY2VOYW1lIjogIiIsICJDb3VudGVyVmFsdWUiOiBtZW19LAogICAgICAgIHsiVGltZUdlbmVyYXRlZCI6IG5vdywgIkNvbXB1dGVyIjogaG9zdG5hbWUsICJPYmplY3ROYW1lIjogIkxvZ2ljYWxEaXNrIiwgIkNvdW50ZXJOYW1lIjogIiUgRnJlZSBTcGFjZSIsICJJbnN0YW5jZU5hbWUiOiAiX1RvdGFsIiwgIkNvdW50ZXJWYWx1ZSI6IGRpc2t9CiAgICBdCiAgICB0b2tlbiA9IGdldF9tc2lfdG9rZW4oKQogICAgc3RhdHVzID0gc2VuZF9wZXJmX2RhdGEodG9rZW4sIHJlY29yZHMpCiAgICBpbXBvcnQgc3lzCiAgICBwcmludChmIlNlbnQge2xlbihyZWNvcmRzKX0gcmVjb3JkcyBIVFRQIHtzdGF0dXN9OiBDUFU9e2NwdX0lIE1lbT17bWVtfU1CIERpc2s9e2Rpc2t9JSIsIGZpbGU9c3lzLnN0ZGVycikKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICBtYWluKCk= | base64 -d > /usr/local/bin/send-perf-to-law.py
+    chmod +x /usr/local/bin/send-perf-to-law.py
+  - |
+    cat > /etc/systemd/system/send-perf.service << 'EOF'
+    [Unit]
+    Description=Send perf metrics to LAW Perf_CL via DCE Logs Ingestion API
+    After=network-online.target
+
+    [Service]
+    Type=oneshot
+    ExecStart=/usr/bin/python3 /usr/local/bin/send-perf-to-law.py
+    StandardError=journal
+    EOF
+  - |
+    cat > /etc/systemd/system/send-perf.timer << 'EOF'
+    [Unit]
+    Description=Send perf metrics to LAW every 60 seconds
+
+    [Timer]
+    OnBootSec=120
+    OnUnitActiveSec=60
+    AccuracySec=5
+
+    [Install]
+    WantedBy=timers.target
+    EOF
+  - systemctl daemon-reload
+  - systemctl enable --now send-perf.timer
+

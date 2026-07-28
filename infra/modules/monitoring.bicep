@@ -7,6 +7,9 @@ param env string
 @description('アラート通知先メールアドレス')
 param alertEmail string
 
+@description('LAW 依存の監視リソース（DCR・アラートルール）をデプロイするか。フルスクラッチ Phase 1 では false を指定し、Phase 2 以降（LAW テーブル初期化完了後）で true にする。')
+param deployDcr bool = true
+
 // ── Log Analytics Workspace ───────────────────────
 resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'law-library-${env}'
@@ -49,7 +52,8 @@ resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
 }
 
 // ── VM ハートビートアラートルール（VM 停止検知） ──────
-resource vmHeartbeatAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+resource vmHeartbeatAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (deployDcr) {
+  dependsOn: [appInsights]
   name: 'alert-vm-heartbeat-${env}'
   location: location
   properties: {
@@ -80,11 +84,27 @@ resource vmHeartbeatAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
   }
 }
 
+// ── Data Collection Endpoint（AMA がデータを送信するエンドポイント） ──
+// DCE を使用することで ODS チャネルの代わりに DCE 経由でデータを送信し、
+// AstExtension 問題を回避してパフォーマンスカウンターを LAW に届ける
+resource dce 'Microsoft.Insights/dataCollectionEndpoints@2022-06-01' = if (deployDcr) {
+  name: 'dce-library-${env}'
+  location: location
+  properties: {
+    networkAcls: {
+      publicNetworkAccess: 'Enabled'
+    }
+  }
+}
+
 // ── Data Collection Rule（AMA がハートビートを LAW に送信するために必要） ──
-resource dcr 'Microsoft.Insights/dataCollectionRules@2022-06-01' = {
+// deployDcr=false（Phase 1）の場合はスキップし、Phase 2 以降（LAW 初期化完了後）で作成する
+resource dcr 'Microsoft.Insights/dataCollectionRules@2022-06-01' = if (deployDcr) {
+  dependsOn: [appInsights]
   name: 'dcr-library-${env}'
   location: location
   properties: {
+    dataCollectionEndpointId: deployDcr ? dce.id : null
     dataSources: {
       performanceCounters: [
         {
@@ -92,7 +112,7 @@ resource dcr 'Microsoft.Insights/dataCollectionRules@2022-06-01' = {
           streams: ['Microsoft-Perf']
           samplingFrequencyInSeconds: 60
           counterSpecifiers: [
-            '\\Processor Information(_Total)\\% Processor Time'
+            '\\Processor(_Total)\\% Processor Time'
             '\\Memory\\Available MBytes'
             '\\LogicalDisk(_Total)\\% Free Space'
           ]
@@ -129,4 +149,5 @@ output logAnalyticsWorkspaceId string = law.id
 output appInsightsConnectionString string = appInsights.properties.ConnectionString
 output appInsightsInstrumentationKey string = appInsights.properties.InstrumentationKey
 output actionGroupId string = actionGroup.id
-output dcrId string = dcr.id
+output dcrId string = deployDcr ? dcr.id : ''
+output dceId string = deployDcr ? dce.id : ''
