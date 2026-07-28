@@ -1,0 +1,283 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.44.1.10279",
+      "templateHash": "6278040735306995900"
+    }
+  },
+  "parameters": {
+    "env": {
+      "type": "string",
+      "metadata": {
+        "description": "環境識別子（prod 等）"
+      }
+    },
+    "appInsightsId": {
+      "type": "string",
+      "metadata": {
+        "description": "Application Insights のリソース ID"
+      }
+    },
+    "backendVmssId": {
+      "type": "string",
+      "metadata": {
+        "description": "Backend VMSS のリソース ID"
+      }
+    },
+    "actionGroupId": {
+      "type": "string",
+      "metadata": {
+        "description": "ag-library-prod のリソース ID"
+      }
+    },
+    "staticResponseTimeThresholdMs": {
+      "type": "int",
+      "defaultValue": 3000,
+      "metadata": {
+        "description": "静的アラート: API レスポンスタイムしきい値（ms）"
+      }
+    },
+    "staticCpuThresholdPercent": {
+      "type": "int",
+      "defaultValue": 80,
+      "metadata": {
+        "description": "静的アラート: CPU しきい値（%）"
+      }
+    },
+    "staticMemoryAvailablePercentThreshold": {
+      "type": "int",
+      "defaultValue": 25,
+      "metadata": {
+        "description": "静的アラート: 空きメモリ率しきい値（%）— これを下回ると発報"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('alert-api-response-dynamic-{0}', parameters('env'))]",
+      "location": "global",
+      "properties": {
+        "description": "[動的しきい値] API レスポンスタイム異常検知 (US6 デモ用)",
+        "severity": 4,
+        "enabled": true,
+        "scopes": [
+          "[parameters('appInsightsId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "criterionType": "DynamicThresholdCriterion",
+              "name": "HighResponseTime",
+              "metricName": "requests/duration",
+              "metricNamespace": "microsoft.insights/components",
+              "operator": "GreaterThan",
+              "alertSensitivity": "Medium",
+              "failingPeriods": {
+                "numberOfEvaluationPeriods": 4,
+                "minFailingPeriodsToAlert": 3
+              },
+              "timeAggregation": "Average"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[parameters('actionGroupId')]"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('alert-cpu-dynamic-{0}', parameters('env'))]",
+      "location": "global",
+      "properties": {
+        "description": "[動的しきい値] Backend VMSS CPU 使用率異常検知 (US8 クローズドループ用)",
+        "severity": 4,
+        "enabled": true,
+        "scopes": [
+          "[parameters('backendVmssId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "criterionType": "DynamicThresholdCriterion",
+              "name": "HighCpu",
+              "metricName": "Percentage CPU",
+              "metricNamespace": "microsoft.compute/virtualmachinescalesets",
+              "operator": "GreaterThan",
+              "alertSensitivity": "High",
+              "ignoreDataBefore": "2026-06-23T11:00:00.000Z",
+              "failingPeriods": {
+                "numberOfEvaluationPeriods": 4,
+                "minFailingPeriodsToAlert": 2
+              },
+              "timeAggregation": "Average"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[parameters('actionGroupId')]"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('alert-api-response-static-{0}', parameters('env'))]",
+      "location": "global",
+      "properties": {
+        "description": "[静的しきい値] API レスポンスタイム比較用 (US6 デモ: 動的との差を見せるため)",
+        "severity": 3,
+        "enabled": true,
+        "scopes": [
+          "[parameters('appInsightsId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "criterionType": "StaticThresholdCriterion",
+              "name": "HighResponseTimeStatic",
+              "metricName": "requests/duration",
+              "metricNamespace": "microsoft.insights/components",
+              "operator": "GreaterThan",
+              "threshold": "[parameters('staticResponseTimeThresholdMs')]",
+              "timeAggregation": "Average"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[parameters('actionGroupId')]"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('alert-cpu-static-{0}', parameters('env'))]",
+      "location": "global",
+      "properties": {
+        "description": "[静的しきい値] Backend VMSS CPU 比較用 (US6 デモ: 動的との差を見せるため)",
+        "severity": 3,
+        "enabled": true,
+        "scopes": [
+          "[parameters('backendVmssId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "criterionType": "StaticThresholdCriterion",
+              "name": "HighCpuStatic",
+              "metricName": "Percentage CPU",
+              "metricNamespace": "microsoft.compute/virtualmachinescalesets",
+              "operator": "GreaterThan",
+              "threshold": "[parameters('staticCpuThresholdPercent')]",
+              "timeAggregation": "Average"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[parameters('actionGroupId')]"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('alert-memory-dynamic-{0}', parameters('env'))]",
+      "location": "global",
+      "properties": {
+        "description": "[動的しきい値] Backend VMSS メモリ使用率異常検知（空きメモリ率低下 / SRE Agent 連携用）",
+        "severity": 4,
+        "enabled": true,
+        "scopes": [
+          "[parameters('backendVmssId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "criterionType": "DynamicThresholdCriterion",
+              "name": "LowAvailableMemory",
+              "metricName": "Available Memory Percentage",
+              "metricNamespace": "microsoft.compute/virtualmachinescalesets",
+              "operator": "LessThan",
+              "alertSensitivity": "Medium",
+              "failingPeriods": {
+                "numberOfEvaluationPeriods": 4,
+                "minFailingPeriodsToAlert": 3
+              },
+              "timeAggregation": "Average"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[parameters('actionGroupId')]"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "[format('alert-memory-static-{0}', parameters('env'))]",
+      "location": "global",
+      "properties": {
+        "description": "[静的しきい値] Backend VMSS メモリ使用率比較用 (US6 デモ: 動的との差を見せるため)",
+        "severity": 3,
+        "enabled": true,
+        "scopes": [
+          "[parameters('backendVmssId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.MultipleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "criterionType": "StaticThresholdCriterion",
+              "name": "LowAvailableMemoryStatic",
+              "metricName": "Available Memory Percentage",
+              "metricNamespace": "microsoft.compute/virtualmachinescalesets",
+              "operator": "LessThan",
+              "threshold": "[parameters('staticMemoryAvailablePercentThreshold')]",
+              "timeAggregation": "Average"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[parameters('actionGroupId')]"
+          }
+        ]
+      }
+    }
+  ]
+}
