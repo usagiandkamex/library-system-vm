@@ -12,7 +12,7 @@ if [ -z "$KV_TOKEN" ]; then
 fi
 echo "KV token obtained"
 
-KV_BASE="https://kv-prod-yyyyyyyy.vault.azure.net"
+KV_BASE="https://kv-prod-xxxxxxxx.vault.azure.net"
 
 DB_PASS=$(curl -sf \
   -H "Authorization: Bearer $KV_TOKEN" \

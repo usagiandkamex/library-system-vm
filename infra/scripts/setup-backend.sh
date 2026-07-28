@@ -19,7 +19,7 @@ DB_URL=jdbc:postgresql://10.1.2.5:5432/librarydb
 DB_USERNAME=libraryuser
 DB_PASSWORD=<REDACTED_DB_PASSWORD>
 JWT_SIGNING_KEY=<REDACTED_JWT_KEY>
-AZURE_KEYVAULT_ENDPOINT=https://kv-prod-yyyyyyyy.vault.azure.net/
+AZURE_KEYVAULT_ENDPOINT=https://kv-prod-xxxxxxxx.vault.azure.net/
 SERVER_PORT=8080
 ENVEOF
 chmod 600 /etc/library-app/env

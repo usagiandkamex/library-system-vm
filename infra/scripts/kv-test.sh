@@ -11,10 +11,10 @@ fi
 
 RESULT=$(curl -sf -w "\nHTTP_STATUS:%{http_code}" \
   -H "Authorization: Bearer $TOKEN" \
-  "https://kv-prod-yyyyyyyy.vault.azure.net/secrets/db-admin-password?api-version=7.4" 2>&1)
+  "https://kv-prod-xxxxxxxx.vault.azure.net/secrets/db-admin-password?api-version=7.4" 2>&1)
 echo "DB_PASS_RESULT: $RESULT"
 
 RESULT2=$(curl -sf -w "\nHTTP_STATUS:%{http_code}" \
   -H "Authorization: Bearer $TOKEN" \
-  "https://kv-prod-yyyyyyyy.vault.azure.net/secrets/jwt-signing-key?api-version=7.4" 2>&1)
+  "https://kv-prod-xxxxxxxx.vault.azure.net/secrets/jwt-signing-key?api-version=7.4" 2>&1)
 echo "JWT_KEY_RESULT: $RESULT2"

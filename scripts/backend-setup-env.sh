@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-KV_NAME="kv-prod-yyyyyyyy"
+KV_NAME="kv-prod-xxxxxxxx"
 DB_IP="10.1.2.5"
 
 # KV 用 IMDS トークン取得

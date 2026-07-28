@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     図書館書籍検索システム — アーティファクト配置 & VMSS ローリングアップデートスクリプト
 
@@ -63,7 +63,7 @@ if (-not $StorageAccountName) {
 Write-Host "      ストレージアカウント: $StorageAccountName"
 
 # ── バックエンド JAR アップロード ──────────────────
-Write-Host "`n[2/5] バックエンド JAR をアップロード..." -ForegroundColor Yellow
+ Write-Host "`n[2/5] バックエンド JAR をアップロード..." -ForegroundColor Yellow
 az storage blob upload `
     --auth-mode login `
     --account-name $StorageAccountName `
@@ -73,6 +73,27 @@ az storage blob upload `
     --overwrite `
     --output none
 Write-Host "      完了: library.jar"
+
+# ── Application Insights Java エージェント JAR アップロード ─────────────────
+# backend-cloud-init.yml が -javaagent で参照するため、library.jar と同じコンテナに配置する
+$AgentVersion  = "3.5.4"
+$AgentJarLocal = "$env:TEMP\applicationinsights-agent-${AgentVersion}.jar"
+$AgentUrl      = "https://github.com/microsoft/ApplicationInsights-Java/releases/download/${AgentVersion}/applicationinsights-agent-${AgentVersion}.jar"
+
+if (-not (Test-Path $AgentJarLocal)) {
+    Write-Host "      Application Insights agent JAR をダウンロード中..." -ForegroundColor Yellow
+    Invoke-WebRequest -Uri $AgentUrl -OutFile $AgentJarLocal -UseBasicParsing
+}
+
+az storage blob upload `
+    --auth-mode login `
+    --account-name $StorageAccountName `
+    --container-name backend-artifacts `
+    --file $AgentJarLocal `
+    --name applicationinsights-agent.jar `
+    --overwrite `
+    --output none
+Write-Host "      完了: applicationinsights-agent.jar (v${AgentVersion})"
 
 # ── フロントエンドビルド成果物を tar.gz に圧縮してアップロード ──
 Write-Host "`n[3/5] フロントエンドビルド成果物をアップロード..." -ForegroundColor Yellow
@@ -112,7 +133,7 @@ foreach ($id in $BackendInstances) {
     az vmss reimage `
         --resource-group $ResourceGroup `
         --name $BackendVmss `
-        --instance-id $id `
+        --instance-ids $id `
         --output none
 
     # ヘルスチェックが通るまで待機（最大 5 分）
@@ -127,7 +148,7 @@ foreach ($id in $BackendInstances) {
             $state = az vmss get-instance-view `
                 --resource-group $ResourceGroup `
                 --name $BackendVmss `
-                --instance-id $id `
+                --instance-ids $id `
                 --query "length(statuses[?code=='PowerState/running'])" -o tsv
             if ($state -gt 0) { break }
         } catch { }
@@ -150,7 +171,7 @@ foreach ($id in $FrontendInstances) {
     az vmss reimage `
         --resource-group $ResourceGroup `
         --name $FrontendVmss `
-        --instance-id $id `
+        --instance-ids $id `
         --output none
 
     for ($i = 0; $i -lt 30; $i++) {
@@ -158,7 +179,7 @@ foreach ($id in $FrontendInstances) {
             $state = az vmss get-instance-view `
                 --resource-group $ResourceGroup `
                 --name $FrontendVmss `
-                --instance-id $id `
+                --instance-ids $id `
                 --query "length(statuses[?code=='PowerState/running'])" -o tsv
             if ($state -gt 0) { break }
         } catch { }
