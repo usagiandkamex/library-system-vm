@@ -27,8 +27,14 @@ param tlsCertSecretId string = ''
 @description('DB VM をデプロイするかどうか。既存 VM がある場合は false を指定（customData 変更不可のため）。')
 param deployDbVms bool = true
 
-@description('deployDbVms=false の場合に使用する既存 DB プライマリ VM のプライベート IP')
+@description('前回の DB プライマリ VM のプライベート IP（deployDbVms=false の場合のみ使用）')
 param existingDbPrimaryIp string = '10.1.2.5'
+
+@description('Key Vault 名のシード値。フルスクラッチ再デプロイ時に同名 KV がソフトデリート状態で残っている場合でも新しい名前が生成される。デフォルトはデプロイ時のタイムスタンプが自動適用される。')
+param kvNameSeed string = utcNow()
+
+@description('LAW 依存の監視リソース（DCR・アラートルール）をデプロイするか。Phase 1（フルスクラッチ）では false を指定し、Phase 2 以降では true（デフォルト）を使用する。')
+param deployDcr bool = true
 
 // ─── リソースグループ ─────────────────────────────
 resource rg 'Microsoft.Resources/resourceGroups@2023-07-01' = {
@@ -46,6 +52,7 @@ module keyvault 'modules/keyvault.bicep' = {
     jwtSigningKey: jwtSigningKey
     dbAdminPassword: dbAdminPassword
     backendSubnetId: spokeNetwork.outputs.backendSubnetId
+    kvNameSeed: kvNameSeed
   }
 }
 
@@ -57,6 +64,7 @@ module monitoring 'modules/monitoring.bicep' = {
     location: location
     env: env
     alertEmail: alertEmail
+    deployDcr: deployDcr
   }
 }
 
@@ -183,7 +191,7 @@ module kvRoles 'modules/keyvault-roles.bicep' = {
 
 // ─── DCR 関連付け（AMA → Log Analytics Workspace） ──
 // DCR は monitoring モジュールで作成し、各 VMSS / VM モジュールに dcrId を渡して内部で関連付ける
-module dcrRoles 'modules/dcr-associations.bicep' = {
+module dcrRoles 'modules/dcr-associations.bicep' = if (deployDcr) {
   name: 'dcr-associations'
   scope: rg
   params: {

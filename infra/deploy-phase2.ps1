@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)][string]$JwtSigningKey,
     [string]$DbAdminPassword = "<REDACTED_ADMIN_PASSWORD>",
     [string]$VmssAdminPassword = "<REDACTED_ADMIN_PASSWORD>",
-    [string]$TlsCertSecretId = "https://kv-prod-yyyyyyyy.vault.azure.net/secrets/agw-tls-cert"
+    [string]$TlsCertSecretId = "https://kv-prod-xxxxxxxx.vault.azure.net/secrets/agw-tls-cert"
 )
 
 $env:JWT_SIGNING_KEY     = $JwtSigningKey

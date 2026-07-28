@@ -1,0 +1,2773 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.44.1.10279",
+      "templateHash": "14878307255582256333"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "japaneast",
+      "metadata": {
+        "description": "デプロイ対象のリージョン"
+      }
+    },
+    "env": {
+      "type": "string",
+      "defaultValue": "dev",
+      "metadata": {
+        "description": "環境識別子（dev, prod 等）"
+      }
+    },
+    "alertEmail": {
+      "type": "string",
+      "metadata": {
+        "description": "アラート通知先メールアドレス"
+      }
+    },
+    "jwtSigningKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Key Vault に格納する JWT 署名鍵（デプロイ時に指定）"
+      }
+    },
+    "dbAdminPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "PostgreSQL 管理ユーザーパスワード"
+      }
+    },
+    "vmssAdminPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "VMSS 管理ユーザー（azureuser）のパスワード"
+      }
+    },
+    "tlsCertSecretId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "AGW TLS 証明書シークレット ID（バージョンなし URI）。空の場合は HTTP のみで AGW を構成する。"
+      }
+    },
+    "deployDbVms": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "DB VM をデプロイするかどうか。既存 VM がある場合は false を指定（customData 変更不可のため）。"
+      }
+    },
+    "existingDbPrimaryIp": {
+      "type": "string",
+      "defaultValue": "10.1.2.5",
+      "metadata": {
+        "description": "前回の DB プライマリ VM のプライベート IP（deployDbVms=false の場合のみ使用）"
+      }
+    },
+    "kvNameSeed": {
+      "type": "string",
+      "defaultValue": "[utcNow()]",
+      "metadata": {
+        "description": "Key Vault 名のシード値。フルスクラッチ再デプロイ時に同名 KV がソフトデリート状態で残っている場合でも新しい名前が生成される。デフォルトはデプロイ時のタイムスタンプが自動適用される。"
+      }
+    },
+    "deployDcr": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "LAW 依存の監視リソース（DCR・アラートルール）をデプロイするか。Phase 1（フルスクラッチ）では false を指定し、Phase 2 以降では true（デフォルト）を使用する。"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Resources/resourceGroups",
+      "apiVersion": "2023-07-01",
+      "name": "[format('rg-library-{0}', parameters('env'))]",
+      "location": "[parameters('location')]"
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "keyvault",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "jwtSigningKey": {
+            "value": "[parameters('jwtSigningKey')]"
+          },
+          "dbAdminPassword": {
+            "value": "[parameters('dbAdminPassword')]"
+          },
+          "backendSubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.backendSubnetId.value]"
+          },
+          "kvNameSeed": {
+            "value": "[parameters('kvNameSeed')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "7222402870486331045"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "jwtSigningKey": {
+              "type": "securestring",
+              "metadata": {
+                "description": "JWT 署名鍵（Key Vault シークレットとして保存）"
+              }
+            },
+            "dbAdminPassword": {
+              "type": "securestring",
+              "metadata": {
+                "description": "DB 管理ユーザーパスワード（Key Vault シークレットとして保存）"
+              }
+            },
+            "backendSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "バックエンドサブネット リソース ID（KV ネットワーク ACL 許可用）"
+              }
+            },
+            "kvNameSeed": {
+              "type": "string",
+              "metadata": {
+                "description": "Key Vault 名のシード値（uniqueString の第2引数として使用）"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.KeyVault/vaults",
+              "apiVersion": "2023-07-01",
+              "name": "[format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "sku": {
+                  "family": "A",
+                  "name": "standard"
+                },
+                "tenantId": "[subscription().tenantId]",
+                "enableRbacAuthorization": true,
+                "enableSoftDelete": true,
+                "softDeleteRetentionInDays": 90,
+                "networkAcls": {
+                  "bypass": "AzureServices",
+                  "defaultAction": "Deny",
+                  "virtualNetworkRules": [
+                    {
+                      "id": "[parameters('backendSubnetId')]",
+                      "ignoreMissingVnetServiceEndpoint": false
+                    }
+                  ],
+                  "ipRules": []
+                }
+              }
+            },
+            {
+              "type": "Microsoft.KeyVault/vaults/secrets",
+              "apiVersion": "2023-07-01",
+              "name": "[format('{0}/{1}', format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8)), 'jwt-signing-key')]",
+              "properties": {
+                "value": "[parameters('jwtSigningKey')]",
+                "attributes": {
+                  "enabled": true
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.KeyVault/vaults', format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8)))]"
+              ]
+            },
+            {
+              "type": "Microsoft.KeyVault/vaults/secrets",
+              "apiVersion": "2023-07-01",
+              "name": "[format('{0}/{1}', format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8)), 'db-admin-password')]",
+              "properties": {
+                "value": "[parameters('dbAdminPassword')]",
+                "attributes": {
+                  "enabled": true
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.KeyVault/vaults', format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8)))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "keyVaultId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.KeyVault/vaults', format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8)))]"
+            },
+            "keyVaultUri": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.KeyVault/vaults', format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8))), '2023-07-01').vaultUri]"
+            },
+            "keyVaultName": {
+              "type": "string",
+              "value": "[format('kv-{0}-{1}', parameters('env'), take(uniqueString(resourceGroup().id, parameters('kvNameSeed')), 8))]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "monitoring",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "alertEmail": {
+            "value": "[parameters('alertEmail')]"
+          },
+          "deployDcr": {
+            "value": "[parameters('deployDcr')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "2796237368368166835"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "alertEmail": {
+              "type": "string",
+              "metadata": {
+                "description": "アラート通知先メールアドレス"
+              }
+            },
+            "deployDcr": {
+              "type": "bool",
+              "defaultValue": true,
+              "metadata": {
+                "description": "LAW 依存の監視リソース（DCR・アラートルール）をデプロイするか。フルスクラッチ Phase 1 では false を指定し、Phase 2 以降（LAW テーブル初期化完了後）で true にする。"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.OperationalInsights/workspaces",
+              "apiVersion": "2023-09-01",
+              "name": "[format('law-library-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "sku": {
+                  "name": "PerGB2018"
+                },
+                "retentionInDays": 30,
+                "features": {
+                  "enableLogAccessUsingOnlyResourcePermissions": true
+                }
+              }
+            },
+            {
+              "type": "Microsoft.Insights/components",
+              "apiVersion": "2020-02-02",
+              "name": "[format('appi-library-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "kind": "web",
+              "properties": {
+                "Application_Type": "web",
+                "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]",
+                "IngestionMode": "LogAnalytics",
+                "RetentionInDays": 30
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Insights/actionGroups",
+              "apiVersion": "2023-01-01",
+              "name": "[format('ag-library-{0}', parameters('env'))]",
+              "location": "global",
+              "properties": {
+                "groupShortName": "[format('lib{0}', parameters('env'))]",
+                "enabled": true,
+                "emailReceivers": [
+                  {
+                    "name": "ops-email",
+                    "emailAddress": "[parameters('alertEmail')]",
+                    "useCommonAlertSchema": true
+                  }
+                ]
+              }
+            },
+            {
+              "condition": "[parameters('deployDcr')]",
+              "type": "Microsoft.Insights/scheduledQueryRules",
+              "apiVersion": "2023-03-15-preview",
+              "name": "[format('alert-vm-heartbeat-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "displayName": "VM ハートビート断絶アラート",
+                "description": "VM が 5 分以上ハートビートを送信していない場合に通知",
+                "enabled": true,
+                "severity": 1,
+                "evaluationFrequency": "PT5M",
+                "windowSize": "PT10M",
+                "scopes": [
+                  "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+                ],
+                "criteria": {
+                  "allOf": [
+                    {
+                      "query": "Heartbeat | summarize LastCall = max(TimeGenerated) by Computer | where LastCall < ago(5m)",
+                      "timeAggregation": "Count",
+                      "operator": "GreaterThan",
+                      "threshold": 0,
+                      "failingPeriods": {
+                        "numberOfEvaluationPeriods": 1,
+                        "minFailingPeriodsToAlert": 1
+                      }
+                    }
+                  ]
+                },
+                "actions": {
+                  "actionGroups": [
+                    "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-{0}', parameters('env')))]"
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "condition": "[parameters('deployDcr')]",
+              "type": "Microsoft.Insights/dataCollectionRules",
+              "apiVersion": "2022-06-01",
+              "name": "[format('dcr-library-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "dataSources": {
+                  "performanceCounters": [
+                    {
+                      "name": "perfCounterDataSource",
+                      "streams": [
+                        "Microsoft-Perf"
+                      ],
+                      "samplingFrequencyInSeconds": 60,
+                      "counterSpecifiers": [
+                        "\\Processor(_Total)\\% Processor Time",
+                        "\\Memory\\Available MBytes",
+                        "\\LogicalDisk(_Total)\\% Free Space"
+                      ]
+                    }
+                  ],
+                  "syslog": [
+                    {
+                      "name": "syslogDataSource",
+                      "streams": [
+                        "Microsoft-Syslog"
+                      ],
+                      "facilityNames": [
+                        "daemon",
+                        "syslog"
+                      ],
+                      "logLevels": [
+                        "Warning",
+                        "Error",
+                        "Critical"
+                      ]
+                    }
+                  ]
+                },
+                "destinations": {
+                  "logAnalytics": [
+                    {
+                      "name": "law-dest",
+                      "workspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+                    }
+                  ]
+                },
+                "dataFlows": [
+                  {
+                    "streams": [
+                      "Microsoft-Perf",
+                      "Microsoft-Syslog"
+                    ],
+                    "destinations": [
+                      "law-dest"
+                    ]
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "logAnalyticsWorkspaceId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+            },
+            "appInsightsConnectionString": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env'))), '2020-02-02').ConnectionString]"
+            },
+            "appInsightsInstrumentationKey": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env'))), '2020-02-02').InstrumentationKey]"
+            },
+            "actionGroupId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-{0}', parameters('env')))]"
+            },
+            "dcrId": {
+              "type": "string",
+              "value": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionRules', format('dcr-library-{0}', parameters('env'))), '')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "hub-network",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "16306130121543693897"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2023-11-01",
+              "name": "[format('vnet-hub-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "addressSpace": {
+                  "addressPrefixes": [
+                    "10.0.0.0/22"
+                  ]
+                },
+                "subnets": [
+                  {
+                    "name": "AzureFirewallSubnet",
+                    "properties": {
+                      "addressPrefix": "10.0.0.0/26"
+                    }
+                  },
+                  {
+                    "name": "AzureFirewallManagementSubnet",
+                    "properties": {
+                      "addressPrefix": "10.0.0.64/26"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "outputs": {
+            "hubVnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-hub-{0}', parameters('env')))]"
+            },
+            "hubVnetName": {
+              "type": "string",
+              "value": "[format('vnet-hub-{0}', parameters('env'))]"
+            },
+            "azureFirewallSubnetId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', format('vnet-hub-{0}', parameters('env'))), '2023-11-01').subnets[0].id]"
+            },
+            "azureFirewallMgmtSubnetId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', format('vnet-hub-{0}', parameters('env'))), '2023-11-01').subnets[1].id]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "firewall",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "hubVnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetId.value]"
+          },
+          "azureFirewallSubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.azureFirewallSubnetId.value]"
+          },
+          "azureFirewallMgmtSubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.azureFirewallMgmtSubnetId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "18026963800598851193"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "hubVnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "ハブ VNet リソース ID"
+              }
+            },
+            "azureFirewallSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "AzureFirewallSubnet リソース ID"
+              }
+            },
+            "azureFirewallMgmtSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "AzureFirewallManagementSubnet リソース ID"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/publicIPAddresses",
+              "apiVersion": "2023-11-01",
+              "name": "[format('pip-fw-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "properties": {
+                "publicIPAllocationMethod": "Static"
+              }
+            },
+            {
+              "type": "Microsoft.Network/publicIPAddresses",
+              "apiVersion": "2023-11-01",
+              "name": "[format('pip-fw-mgmt-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "properties": {
+                "publicIPAllocationMethod": "Static"
+              }
+            },
+            {
+              "type": "Microsoft.Network/firewallPolicies",
+              "apiVersion": "2023-11-01",
+              "name": "[format('fwpol-library-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "sku": {
+                  "tier": "Standard"
+                },
+                "threatIntelMode": "Alert"
+              }
+            },
+            {
+              "type": "Microsoft.Network/firewallPolicies/ruleCollectionGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('{0}/{1}', format('fwpol-library-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]",
+              "properties": {
+                "priority": 200,
+                "ruleCollections": [
+                  {
+                    "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
+                    "name": "AllowInboundHTTPS",
+                    "priority": 100,
+                    "action": {
+                      "type": "Allow"
+                    },
+                    "rules": [
+                      {
+                        "ruleType": "NetworkRule",
+                        "name": "AllowHTTPS",
+                        "ipProtocols": [
+                          "TCP"
+                        ],
+                        "sourceAddresses": [
+                          "*"
+                        ],
+                        "destinationAddresses": [
+                          "*"
+                        ],
+                        "destinationPorts": [
+                          "443"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
+                    "name": "AllowVmssAptOutbound",
+                    "priority": 200,
+                    "action": {
+                      "type": "Allow"
+                    },
+                    "rules": [
+                      {
+                        "ruleType": "NetworkRule",
+                        "name": "AllowHTTP",
+                        "ipProtocols": [
+                          "TCP"
+                        ],
+                        "sourceAddresses": [
+                          "10.1.0.0/16"
+                        ],
+                        "destinationAddresses": [
+                          "*"
+                        ],
+                        "destinationPorts": [
+                          "80"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
+                    "name": "AllowChaosAgentServiceBus",
+                    "priority": 300,
+                    "action": {
+                      "type": "Allow"
+                    },
+                    "rules": [
+                      {
+                        "ruleType": "NetworkRule",
+                        "name": "AllowAMQP",
+                        "ipProtocols": [
+                          "TCP"
+                        ],
+                        "sourceAddresses": [
+                          "10.1.0.0/16"
+                        ],
+                        "destinationAddresses": [
+                          "ServiceBus"
+                        ],
+                        "destinationPorts": [
+                          "5671",
+                          "443"
+                        ]
+                      },
+                      {
+                        "ruleType": "NetworkRule",
+                        "name": "AllowChaosAzureMonitor",
+                        "ipProtocols": [
+                          "TCP"
+                        ],
+                        "sourceAddresses": [
+                          "10.1.0.0/16"
+                        ],
+                        "destinationAddresses": [
+                          "AzureMonitor"
+                        ],
+                        "destinationPorts": [
+                          "5671",
+                          "443"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
+                    "name": "AllowChaosAgentAMQP",
+                    "priority": 310,
+                    "action": {
+                      "type": "Allow"
+                    },
+                    "rules": [
+                      {
+                        "ruleType": "NetworkRule",
+                        "name": "AllowHandlerControl5671",
+                        "ipProtocols": [
+                          "TCP"
+                        ],
+                        "sourceAddresses": [
+                          "10.1.0.0/16"
+                        ],
+                        "destinationAddresses": [
+                          "20.43.64.69"
+                        ],
+                        "destinationPorts": [
+                          "5671"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/firewallPolicies/ruleCollectionGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('{0}/{1}', format('fwpol-library-{0}', parameters('env')), 'DefaultApplicationRuleCollectionGroup')]",
+              "properties": {
+                "priority": 400,
+                "ruleCollections": [
+                  {
+                    "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
+                    "name": "AllowChaosAgentFQDN",
+                    "priority": 320,
+                    "action": {
+                      "type": "Allow"
+                    },
+                    "rules": [
+                      {
+                        "ruleType": "ApplicationRule",
+                        "name": "AllowServiceBusFQDN",
+                        "sourceAddresses": [
+                          "10.1.0.0/16"
+                        ],
+                        "targetFqdns": [
+                          "*.servicebus.windows.net"
+                        ],
+                        "protocols": [
+                          {
+                            "protocolType": "Https",
+                            "port": 443
+                          }
+                        ]
+                      },
+                      {
+                        "ruleType": "ApplicationRule",
+                        "name": "AllowChaosStudioFQDN",
+                        "sourceAddresses": [
+                          "10.1.0.0/16"
+                        ],
+                        "targetFqdns": [
+                          "*.azure.com",
+                          "management.azure.com"
+                        ],
+                        "protocols": [
+                          {
+                            "protocolType": "Https",
+                            "port": 443
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/firewallPolicies/ruleCollectionGroups', format('fwpol-library-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/azureFirewalls",
+              "apiVersion": "2023-11-01",
+              "name": "[format('fw-library-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "sku": {
+                  "name": "AZFW_VNet",
+                  "tier": "Standard"
+                },
+                "firewallPolicy": {
+                  "id": "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]"
+                },
+                "ipConfigurations": [
+                  {
+                    "name": "ipconfig1",
+                    "properties": {
+                      "subnet": {
+                        "id": "[parameters('azureFirewallSubnetId')]"
+                      },
+                      "publicIPAddress": {
+                        "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-fw-{0}', parameters('env')))]"
+                      }
+                    }
+                  }
+                ],
+                "managementIpConfiguration": {
+                  "name": "mgmtIpConfig",
+                  "properties": {
+                    "subnet": {
+                      "id": "[parameters('azureFirewallMgmtSubnetId')]"
+                    },
+                    "publicIPAddress": {
+                      "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-fw-mgmt-{0}', parameters('env')))]"
+                    }
+                  }
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-fw-mgmt-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-fw-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/firewallPolicies/ruleCollectionGroups', format('fwpol-library-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]"
+              ]
+            }
+          ],
+          "outputs": {
+            "firewallId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/azureFirewalls', format('fw-library-{0}', parameters('env')))]"
+            },
+            "firewallPrivateIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/azureFirewalls', format('fw-library-{0}', parameters('env'))), '2023-11-01').ipConfigurations[0].properties.privateIPAddress]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "spoke-network",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "hubVnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetId.value]"
+          },
+          "firewallPrivateIp": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'firewall'), '2025-04-01').outputs.firewallPrivateIp.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "14357118059130503582"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "hubVnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "ハブ VNet リソース ID（VNet ピアリング用）"
+              }
+            },
+            "firewallPrivateIp": {
+              "type": "string",
+              "metadata": {
+                "description": "Azure Firewall のプライベート IP（UDR の next hop）"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/networkSecurityGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('nsg-appgateway-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "securityRules": [
+                  {
+                    "name": "AllowHTTPS",
+                    "properties": {
+                      "priority": 100,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "*",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "443"
+                    }
+                  },
+                  {
+                    "name": "AllowHTTP",
+                    "properties": {
+                      "priority": 110,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "*",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "80"
+                    }
+                  },
+                  {
+                    "name": "AllowAppGatewayManagement",
+                    "properties": {
+                      "priority": 120,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "GatewayManager",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "65200-65535"
+                    }
+                  },
+                  {
+                    "name": "AllowAzureLoadBalancer",
+                    "properties": {
+                      "priority": 130,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "*",
+                      "sourceAddressPrefix": "AzureLoadBalancer",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/networkSecurityGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('nsg-frontend-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "securityRules": [
+                  {
+                    "name": "AllowFromAppGatewaySubnet",
+                    "properties": {
+                      "priority": 100,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "10.1.3.0/24",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "80"
+                    }
+                  },
+                  {
+                    "name": "AllowAzureLoadBalancer",
+                    "properties": {
+                      "priority": 110,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "*",
+                      "sourceAddressPrefix": "AzureLoadBalancer",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/networkSecurityGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('nsg-backend-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "securityRules": [
+                  {
+                    "name": "AllowFromFrontend",
+                    "properties": {
+                      "priority": 100,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "10.1.0.0/24",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "8080"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/networkSecurityGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('nsg-db-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "securityRules": [
+                  {
+                    "name": "AllowFromBackend",
+                    "properties": {
+                      "priority": 100,
+                      "direction": "Inbound",
+                      "access": "Allow",
+                      "protocol": "Tcp",
+                      "sourceAddressPrefix": "10.1.1.0/24",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "5432"
+                    }
+                  },
+                  {
+                    "name": "DenyAllInbound",
+                    "properties": {
+                      "priority": 4000,
+                      "direction": "Inbound",
+                      "access": "Deny",
+                      "protocol": "*",
+                      "sourceAddressPrefix": "*",
+                      "sourcePortRange": "*",
+                      "destinationAddressPrefix": "*",
+                      "destinationPortRange": "*"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/routeTables",
+              "apiVersion": "2023-11-01",
+              "name": "[format('rt-spoke-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "disableBgpRoutePropagation": true,
+                "routes": [
+                  {
+                    "name": "DefaultViaFirewall",
+                    "properties": {
+                      "addressPrefix": "0.0.0.0/0",
+                      "nextHopType": "VirtualAppliance",
+                      "nextHopIpAddress": "[parameters('firewallPrivateIp')]"
+                    }
+                  },
+                  {
+                    "name": "AppGatewaySubnetLocal",
+                    "properties": {
+                      "addressPrefix": "10.1.3.0/24",
+                      "nextHopType": "VnetLocal"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2023-11-01",
+              "name": "[format('vnet-spoke-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "addressSpace": {
+                  "addressPrefixes": [
+                    "10.1.0.0/20"
+                  ]
+                },
+                "subnets": [
+                  {
+                    "name": "snet-frontend",
+                    "properties": {
+                      "addressPrefix": "10.1.0.0/24",
+                      "networkSecurityGroup": {
+                        "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-frontend-{0}', parameters('env')))]"
+                      },
+                      "routeTable": {
+                        "id": "[resourceId('Microsoft.Network/routeTables', format('rt-spoke-{0}', parameters('env')))]"
+                      }
+                    }
+                  },
+                  {
+                    "name": "snet-appgateway",
+                    "properties": {
+                      "addressPrefix": "10.1.3.0/24",
+                      "networkSecurityGroup": {
+                        "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-appgateway-{0}', parameters('env')))]"
+                      }
+                    }
+                  },
+                  {
+                    "name": "snet-backend",
+                    "properties": {
+                      "addressPrefix": "10.1.1.0/24",
+                      "networkSecurityGroup": {
+                        "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-backend-{0}', parameters('env')))]"
+                      },
+                      "routeTable": {
+                        "id": "[resourceId('Microsoft.Network/routeTables', format('rt-spoke-{0}', parameters('env')))]"
+                      },
+                      "serviceEndpoints": [
+                        {
+                          "service": "Microsoft.KeyVault"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "snet-db",
+                    "properties": {
+                      "addressPrefix": "10.1.2.0/24",
+                      "networkSecurityGroup": {
+                        "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-db-{0}', parameters('env')))]"
+                      },
+                      "routeTable": {
+                        "id": "[resourceId('Microsoft.Network/routeTables', format('rt-spoke-{0}', parameters('env')))]"
+                      }
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-appgateway-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-backend-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-db-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-frontend-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/routeTables', format('rt-spoke-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+              "apiVersion": "2023-11-01",
+              "name": "[format('{0}/{1}', format('vnet-spoke-{0}', parameters('env')), 'peering-spoke-to-hub')]",
+              "properties": {
+                "remoteVirtualNetwork": {
+                  "id": "[parameters('hubVnetId')]"
+                },
+                "allowVirtualNetworkAccess": true,
+                "allowForwardedTraffic": true,
+                "useRemoteGateways": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-spoke-{0}', parameters('env')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "spokeVnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks', format('vnet-spoke-{0}', parameters('env')))]"
+            },
+            "frontendSubnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-spoke-{0}', parameters('env')), 'snet-frontend')]"
+            },
+            "appGatewaySubnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-spoke-{0}', parameters('env')), 'snet-appgateway')]"
+            },
+            "backendSubnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-spoke-{0}', parameters('env')), 'snet-backend')]"
+            },
+            "dbSubnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-spoke-{0}', parameters('env')), 'snet-db')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'firewall')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "hub-spoke-peering",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "hubVnetName": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetName.value]"
+          },
+          "spokeVnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.spokeVnetId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "5829972739830161862"
+            }
+          },
+          "parameters": {
+            "hubVnetName": {
+              "type": "string",
+              "metadata": {
+                "description": "Hub VNet の名前"
+              }
+            },
+            "spokeVnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "スポーク VNet のリソース ID"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+              "apiVersion": "2023-11-01",
+              "name": "[format('{0}/{1}', parameters('hubVnetName'), 'peering-hub-to-spoke')]",
+              "properties": {
+                "remoteVirtualNetwork": {
+                  "id": "[parameters('spokeVnetId')]"
+                },
+                "allowVirtualNetworkAccess": true,
+                "allowForwardedTraffic": true,
+                "useRemoteGateways": false
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "storage",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "18069828451757686577"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            }
+          },
+          "variables": {
+            "storageAccountName": "[format('stlibrary{0}', uniqueString(resourceGroup().id, parameters('env')))]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2023-01-01",
+              "name": "[variables('storageAccountName')]",
+              "location": "[parameters('location')]",
+              "kind": "StorageV2",
+              "sku": {
+                "name": "Standard_LRS"
+              },
+              "properties": {
+                "allowBlobPublicAccess": false,
+                "minimumTlsVersion": "TLS1_2",
+                "supportsHttpsTrafficOnly": true,
+                "publicNetworkAccess": "Enabled"
+              }
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/blobServices",
+              "apiVersion": "2023-01-01",
+              "name": "[format('{0}/{1}', variables('storageAccountName'), 'default')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+              "apiVersion": "2023-01-01",
+              "name": "[format('{0}/{1}/{2}', variables('storageAccountName'), 'default', 'backend-artifacts')]",
+              "properties": {
+                "publicAccess": "None"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices', variables('storageAccountName'), 'default')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+              "apiVersion": "2023-01-01",
+              "name": "[format('{0}/{1}/{2}', variables('storageAccountName'), 'default', 'frontend-artifacts')]",
+              "properties": {
+                "publicAccess": "None"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices', variables('storageAccountName'), 'default')]"
+              ]
+            }
+          ],
+          "outputs": {
+            "storageAccountName": {
+              "type": "string",
+              "value": "[variables('storageAccountName')]"
+            },
+            "storageAccountId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "backend-vmss",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "backendSubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.backendSubnetId.value]"
+          },
+          "storageAccountName": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
+          },
+          "keyVaultUri": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultUri.value]"
+          },
+          "appInsightsConnectionString": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring'), '2025-04-01').outputs.appInsightsConnectionString.value]"
+          },
+          "adminPassword": {
+            "value": "[parameters('vmssAdminPassword')]"
+          },
+          "dbPrimaryIp": "[if(parameters('deployDbVms'), createObject('value', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms'), '2025-04-01').outputs.dbPrimaryPrivateIp.value), createObject('value', parameters('existingDbPrimaryIp')))]"
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "4722409241540929123"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "backendSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "バックエンド VMSS を配置するサブネット ID"
+              }
+            },
+            "storageAccountName": {
+              "type": "string",
+              "metadata": {
+                "description": "アーティファクト格納ストレージアカウント名"
+              }
+            },
+            "keyVaultUri": {
+              "type": "string",
+              "metadata": {
+                "description": "Key Vault URI（JWT 署名鍵取得用）"
+              }
+            },
+            "appInsightsConnectionString": {
+              "type": "string",
+              "metadata": {
+                "description": "Application Insights 接続文字列"
+              }
+            },
+            "adminPassword": {
+              "type": "securestring",
+              "metadata": {
+                "description": "VMSS 管理ユーザーのパスワード"
+              }
+            },
+            "dbPrimaryIp": {
+              "type": "string",
+              "metadata": {
+                "description": "DB プライマリ VM のプライベート IP アドレス"
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": "#cloud-config\r\n# バックエンド VM 初期設定: JRE 21 + Spring Boot JAR 自動起動\r\n# STORAGE_ACCOUNT_NAME / KV_URI / DB_PRIMARY_IP は Bicep 内で置換される\r\n# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得\r\n\r\npackages:\r\n  - curl\r\n  - python3\r\n\r\nruncmd:\r\n  # libssl1.1 インストール（ChaosLinuxAgent の依存ライブラリ）\r\n  # Ubuntu 22.04 には libssl3 しか含まれないため、旧バージョンを手動インストール\r\n  - |\r\n    if dpkg -l libssl1.1 2>/dev/null | grep -q '^ii'; then\r\n      echo \"[cloud-init] libssl1.1 already installed\"\r\n    else\r\n      wget -q http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb \\\r\n        -O /tmp/libssl1.1.deb \\\r\n        && dpkg -i /tmp/libssl1.1.deb \\\r\n        && rm -f /tmp/libssl1.1.deb \\\r\n        && ldconfig \\\r\n        && echo \"[cloud-init] libssl1.1 installed\" \\\r\n        || echo \"[cloud-init] libssl1.1 install failed (non-fatal)\"\r\n    fi\r\n\r\n  # Microsoft OpenJDK 21 インストール（apt ロック解除待ち後）\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y ca-certificates gnupg 2>/dev/null; then\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n  - curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg\r\n  - echo \"deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main\" > /etc/apt/sources.list.d/microsoft.list\r\n  - apt-get update -y\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y msopenjdk-21 2>/dev/null; then\r\n        echo \"[cloud-init] msopenjdk-21 installed\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n\r\n  # アプリケーションディレクトリ作成\r\n  - mkdir -p /opt/library-app\r\n  - mkdir -p /etc/library-app\r\n\r\n  # systemd サービス登録\r\n  - |\r\n    cat > /etc/systemd/system/library-app.service <<'EOF'\r\n    [Unit]\r\n    Description=Library Book Search Backend\r\n    After=network.target\r\n\r\n    [Service]\r\n    Type=simple\r\n    User=azureuser\r\n    WorkingDirectory=/opt/library-app\r\n    ExecStart=/usr/bin/java -javaagent:/opt/library-app/applicationinsights-agent.jar -jar /opt/library-app/library.jar\r\n    EnvironmentFile=/etc/library-app/env\r\n    Restart=always\r\n    RestartSec=10\r\n\r\n    [Install]\r\n    WantedBy=multi-user.target\r\n    EOF\r\n  - touch /etc/library-app/env\r\n  - chmod 600 /etc/library-app/env\r\n  - systemctl daemon-reload\r\n  - systemctl enable library-app\r\n\r\n  # Key Vault からシークレットを取得して /etc/library-app/env を設定\r\n  # KV_URI / DB_PRIMARY_IP は Bicep 内で置換される（末尾スラッシュあり URI）\r\n  # RBAC 伝播待ちのため最大 15 分間リトライ\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      KV_TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -z \"$KV_TOKEN\" ]; then\r\n        echo \"[cloud-init] Retry $i: waiting for KV token...\"\r\n        sleep 30\r\n        continue\r\n      fi\r\n      KV_BASE=\"KV_URI\"\r\n      KV_BASE=\"${KV_BASE%/}\"\r\n      DB_PASS=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/db-admin-password?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      JWT_KEY=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/jwt-signing-key?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      if [ -n \"$DB_PASS\" ] && [ -n \"$JWT_KEY\" ]; then\r\n        printf '%s\\n' \\\r\n          \"DB_URL=jdbc:postgresql://DB_PRIMARY_IP:5432/librarydb\" \\\r\n          \"DB_USERNAME=libraryuser\" \\\r\n          \"DB_PASSWORD=${DB_PASS}\" \\\r\n          \"JWT_SIGNING_KEY=${JWT_KEY}\" \\\r\n          \"AZURE_KEYVAULT_ENDPOINT=${KV_BASE}\" \\\r\n          \"APPLICATIONINSIGHTS_CONNECTION_STRING=APP_INSIGHTS_CONNECTION_STRING\" \\\r\n          \"SERVER_PORT=8080\" \\\r\n          > /etc/library-app/env\r\n        chmod 600 /etc/library-app/env\r\n        echo \"[cloud-init] env file configured\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for KV secrets...\"\r\n      sleep 30\r\n    done\r\n\r\n  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード\r\n  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -n \"$TOKEN\" ]; then\r\n        if curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/library.jar\" \\\r\n          -o /opt/library-app/library.jar && \\\r\n         curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/applicationinsights-agent.jar\" \\\r\n          -o /opt/library-app/applicationinsights-agent.jar; then\r\n          echo \"[cloud-init] JAR downloaded successfully\"\r\n          chown azureuser:azureuser /opt/library-app/library.jar /opt/library-app/applicationinsights-agent.jar\r\n          break\r\n        fi\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for managed identity or artifact...\"\r\n      sleep 30\r\n    done\r\n  - systemctl start library-app\r\n"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/loadBalancers",
+              "apiVersion": "2023-11-01",
+              "name": "[format('lb-backend-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "properties": {
+                "frontendIPConfigurations": [
+                  {
+                    "name": "backendFrontend",
+                    "properties": {
+                      "subnet": {
+                        "id": "[parameters('backendSubnetId')]"
+                      },
+                      "privateIPAllocationMethod": "Dynamic"
+                    }
+                  }
+                ],
+                "backendAddressPools": [
+                  {
+                    "name": "backendPool"
+                  }
+                ],
+                "probes": [
+                  {
+                    "name": "healthProbe",
+                    "properties": {
+                      "protocol": "Http",
+                      "port": 8080,
+                      "requestPath": "/actuator/health",
+                      "intervalInSeconds": 15,
+                      "numberOfProbes": 2
+                    }
+                  }
+                ],
+                "loadBalancingRules": [
+                  {
+                    "name": "lbRule8080",
+                    "properties": {
+                      "protocol": "Tcp",
+                      "frontendPort": 8080,
+                      "backendPort": 8080,
+                      "frontendIPConfiguration": {
+                        "id": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', format('lb-backend-{0}', parameters('env')), 'backendFrontend')]"
+                      },
+                      "backendAddressPool": {
+                        "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('lb-backend-{0}', parameters('env')), 'backendPool')]"
+                      },
+                      "probe": {
+                        "id": "[resourceId('Microsoft.Network/loadBalancers/probes', format('lb-backend-{0}', parameters('env')), 'healthProbe')]"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachineScaleSets",
+              "apiVersion": "2023-09-01",
+              "name": "[format('vmss-backend-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "sku": {
+                "name": "Standard_D2s_v3",
+                "tier": "Standard",
+                "capacity": 2
+              },
+              "properties": {
+                "upgradePolicy": {
+                  "mode": "Manual"
+                },
+                "virtualMachineProfile": {
+                  "storageProfile": {
+                    "osDisk": {
+                      "createOption": "FromImage",
+                      "managedDisk": {
+                        "storageAccountType": "Standard_LRS"
+                      }
+                    },
+                    "imageReference": {
+                      "publisher": "Canonical",
+                      "offer": "0001-com-ubuntu-server-jammy",
+                      "sku": "22_04-lts-gen2",
+                      "version": "latest"
+                    }
+                  },
+                  "osProfile": {
+                    "computerNamePrefix": "be",
+                    "adminUsername": "azureuser",
+                    "adminPassword": "[parameters('adminPassword')]",
+                    "linuxConfiguration": {
+                      "disablePasswordAuthentication": false
+                    },
+                    "customData": "[base64(replace(replace(replace(replace(variables('$fxv#0'), 'STORAGE_ACCOUNT_NAME', parameters('storageAccountName')), 'KV_URI', parameters('keyVaultUri')), 'DB_PRIMARY_IP', parameters('dbPrimaryIp')), 'APP_INSIGHTS_CONNECTION_STRING', parameters('appInsightsConnectionString')))]"
+                  },
+                  "networkProfile": {
+                    "networkInterfaceConfigurations": [
+                      {
+                        "name": "beNic",
+                        "properties": {
+                          "primary": true,
+                          "ipConfigurations": [
+                            {
+                              "name": "beIpConfig",
+                              "properties": {
+                                "subnet": {
+                                  "id": "[parameters('backendSubnetId')]"
+                                },
+                                "loadBalancerBackendAddressPools": [
+                                  {
+                                    "id": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', format('lb-backend-{0}', parameters('env')), 'backendPool')]"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "extensionProfile": {
+                    "extensions": [
+                      {
+                        "name": "AzureMonitorLinuxAgent",
+                        "properties": {
+                          "publisher": "Microsoft.Azure.Monitor",
+                          "type": "AzureMonitorLinuxAgent",
+                          "typeHandlerVersion": "1.0",
+                          "autoUpgradeMinorVersion": true,
+                          "settings": {}
+                        }
+                      }
+                    ]
+                  }
+                },
+                "overprovision": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/loadBalancers', format('lb-backend-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Insights/autoscalesettings",
+              "apiVersion": "2022-10-01",
+              "name": "[format('autoscale-backend-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "enabled": true,
+                "targetResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]",
+                "profiles": [
+                  {
+                    "name": "defaultProfile",
+                    "capacity": {
+                      "minimum": "2",
+                      "maximum": "10",
+                      "default": "2"
+                    },
+                    "rules": [
+                      {
+                        "metricTrigger": {
+                          "metricName": "Percentage CPU",
+                          "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]",
+                          "timeGrain": "PT1M",
+                          "statistic": "Average",
+                          "timeWindow": "PT5M",
+                          "timeAggregation": "Average",
+                          "operator": "GreaterThan",
+                          "threshold": 70
+                        },
+                        "scaleAction": {
+                          "direction": "Increase",
+                          "type": "ChangeCount",
+                          "value": "1",
+                          "cooldown": "PT5M"
+                        }
+                      },
+                      {
+                        "metricTrigger": {
+                          "metricName": "Percentage CPU",
+                          "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]",
+                          "timeGrain": "PT1M",
+                          "statistic": "Average",
+                          "timeWindow": "PT5M",
+                          "timeAggregation": "Average",
+                          "operator": "LessThan",
+                          "threshold": 30
+                        },
+                        "scaleAction": {
+                          "direction": "Decrease",
+                          "type": "ChangeCount",
+                          "value": "1",
+                          "cooldown": "PT10M"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "predictiveAutoscalePolicy": {
+                  "scaleMode": "Enabled"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "internalLbId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/loadBalancers', format('lb-backend-{0}', parameters('env')))]"
+            },
+            "internalLbPrivateIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/loadBalancers', format('lb-backend-{0}', parameters('env'))), '2023-11-01').frontendIPConfigurations[0].properties.privateIPAddress]"
+            },
+            "backendVmssId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env')))]"
+            },
+            "backendVmssPrincipalId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-backend-{0}', parameters('env'))), '2023-09-01', 'full').identity.principalId]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "frontend-vmss",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "frontendSubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.frontendSubnetId.value]"
+          },
+          "appGatewaySubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.appGatewaySubnetId.value]"
+          },
+          "storageAccountName": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
+          },
+          "backendLbIp": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.internalLbPrivateIp.value]"
+          },
+          "adminPassword": {
+            "value": "[parameters('vmssAdminPassword')]"
+          },
+          "tlsCertSecretId": {
+            "value": "[parameters('tlsCertSecretId')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "11423998910043083753"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "frontendSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "フロントエンド VMSS を配置するサブネット ID"
+              }
+            },
+            "appGatewaySubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "Application Gateway を配置するサブネット ID"
+              }
+            },
+            "storageAccountName": {
+              "type": "string",
+              "metadata": {
+                "description": "アーティファクト格納ストレージアカウント名"
+              }
+            },
+            "backendLbIp": {
+              "type": "string",
+              "metadata": {
+                "description": "バックエンド内部 LB のプライベート IP（nginx リバースプロキシ先）"
+              }
+            },
+            "adminPassword": {
+              "type": "securestring",
+              "metadata": {
+                "description": "VMSS 管理ユーザーのパスワード"
+              }
+            },
+            "tlsCertSecretId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Key Vault の TLS 証明書シークレット ID（バージョンなし）。空文字の場合は HTTP のみで動作する。"
+              }
+            }
+          },
+          "variables": {
+            "$fxv#0": "#cloud-config\r\n# フロントエンド VM 初期設定: nginx + React ビルド成果物自動配置\r\n# STORAGE_ACCOUNT_NAME / BACKEND_LB_IP は Bicep 内で置換される\r\n# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得\r\n\r\npackages:\r\n  - curl\r\n  - python3\r\n\r\nwrite_files:\r\n  - path: /etc/nginx/sites-available/library\r\n    content: |\r\n      server {\r\n          listen 80;\r\n          server_name _;\r\n          root /var/www/library;\r\n          index index.html;\r\n\r\n          # React SPA のルーティングサポート\r\n          location / {\r\n              try_files $uri $uri/ /index.html;\r\n          }\r\n\r\n          # API リバースプロキシ（内部 LB 経由）\r\n          location /api/ {\r\n              proxy_pass http://BACKEND_LB_IP:8080;\r\n              proxy_set_header Host $host;\r\n              proxy_set_header X-Real-IP $remote_addr;\r\n              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\r\n              proxy_set_header X-Forwarded-Proto $scheme;\r\n          }\r\n      }\r\n\r\nruncmd:\r\n  # apt ロック解除待ち後に nginx インストール（unattended-upgrades との競合回避）\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y nginx 2>/dev/null; then\r\n        echo \"[cloud-init] nginx installed successfully\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n\r\n  # nginx 設定\r\n  - mkdir -p /var/www/library\r\n  - ln -sf /etc/nginx/sites-available/library /etc/nginx/sites-enabled/library\r\n  - rm -f /etc/nginx/sites-enabled/default\r\n  - systemctl enable nginx\r\n  - systemctl start nginx\r\n\r\n  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード\r\n  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -n \"$TOKEN\" ]; then\r\n        if curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/frontend-artifacts/frontend.tar.gz\" \\\r\n          -o /tmp/frontend.tar.gz && \\\r\n          tar -xzf /tmp/frontend.tar.gz -C /var/www/library; then\r\n          echo \"[cloud-init] Artifact downloaded and extracted successfully\"\r\n          break\r\n        fi\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for managed identity or artifact...\"\r\n      sleep 30\r\n    done\r\n  - chown -R www-data:www-data /var/www/library\r\n  - systemctl restart nginx\r\n",
+            "enableHttps": "[not(empty(parameters('tlsCertSecretId')))]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('id-agw-{0}', parameters('env'))]",
+              "location": "[parameters('location')]"
+            },
+            {
+              "type": "Microsoft.Network/publicIPAddresses",
+              "apiVersion": "2023-11-01",
+              "name": "[format('pip-agw-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "properties": {
+                "publicIPAllocationMethod": "Static"
+              }
+            },
+            {
+              "type": "Microsoft.Network/applicationGateways",
+              "apiVersion": "2023-11-01",
+              "name": "[format('agw-library-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                  "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env'))))]": {}
+                }
+              },
+              "properties": {
+                "sku": {
+                  "name": "Standard_v2",
+                  "tier": "Standard_v2",
+                  "capacity": 2
+                },
+                "sslCertificates": "[if(variables('enableHttps'), createArray(createObject('name', 'agwTlsCert', 'properties', createObject('keyVaultSecretId', parameters('tlsCertSecretId')))), createArray())]",
+                "gatewayIPConfigurations": [
+                  {
+                    "name": "agwIpConfig",
+                    "properties": {
+                      "subnet": {
+                        "id": "[parameters('appGatewaySubnetId')]"
+                      }
+                    }
+                  }
+                ],
+                "frontendIPConfigurations": [
+                  {
+                    "name": "appGwPublicFrontendIp",
+                    "properties": {
+                      "publicIPAddress": {
+                        "id": "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-agw-{0}', parameters('env')))]"
+                      }
+                    }
+                  }
+                ],
+                "frontendPorts": [
+                  {
+                    "name": "port80",
+                    "properties": {
+                      "port": 80
+                    }
+                  },
+                  {
+                    "name": "port443",
+                    "properties": {
+                      "port": 443
+                    }
+                  }
+                ],
+                "backendAddressPools": [
+                  {
+                    "name": "frontendVmssPool",
+                    "properties": {}
+                  }
+                ],
+                "backendHttpSettingsCollection": [
+                  {
+                    "name": "httpSetting",
+                    "properties": {
+                      "port": 80,
+                      "protocol": "Http",
+                      "cookieBasedAffinity": "Disabled",
+                      "requestTimeout": 30
+                    }
+                  }
+                ],
+                "httpListeners": "[concat(createArray(createObject('name', 'httpListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port80')), 'protocol', 'Http'))), if(variables('enableHttps'), createArray(createObject('name', 'httpsListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port443')), 'protocol', 'Https', 'sslCertificate', createObject('id', resourceId('Microsoft.Network/applicationGateways/sslCertificates', format('agw-library-{0}', parameters('env')), 'agwTlsCert'))))), createArray()))]",
+                "redirectConfigurations": "[if(variables('enableHttps'), createArray(createObject('name', 'httpToHttpsRedirect', 'properties', createObject('redirectType', 'Permanent', 'targetListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'includePath', true(), 'includeQueryString', true()))), createArray())]",
+                "requestRoutingRules": "[if(variables('enableHttps'), createArray(createObject('name', 'httpRedirectRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'redirectConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', format('agw-library-{0}', parameters('env')), 'httpToHttpsRedirect')))), createObject('name', 'httpsForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 200, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))), createArray(createObject('name', 'httpForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))))]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-agw-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachineScaleSets",
+              "apiVersion": "2023-09-01",
+              "name": "[format('vmss-frontend-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "sku": {
+                "name": "Standard_D2s_v3",
+                "tier": "Standard",
+                "capacity": 2
+              },
+              "properties": {
+                "upgradePolicy": {
+                  "mode": "Rolling",
+                  "rollingUpgradePolicy": {
+                    "maxBatchInstancePercent": 50,
+                    "maxUnhealthyInstancePercent": 50,
+                    "maxUnhealthyUpgradedInstancePercent": 50,
+                    "pauseTimeBetweenBatches": "PT0S"
+                  }
+                },
+                "virtualMachineProfile": {
+                  "storageProfile": {
+                    "osDisk": {
+                      "createOption": "FromImage",
+                      "managedDisk": {
+                        "storageAccountType": "Standard_LRS"
+                      }
+                    },
+                    "imageReference": {
+                      "publisher": "Canonical",
+                      "offer": "0001-com-ubuntu-server-jammy",
+                      "sku": "22_04-lts-gen2",
+                      "version": "latest"
+                    }
+                  },
+                  "osProfile": {
+                    "computerNamePrefix": "fe",
+                    "adminUsername": "azureuser",
+                    "adminPassword": "[parameters('adminPassword')]",
+                    "linuxConfiguration": {
+                      "disablePasswordAuthentication": false
+                    },
+                    "customData": "[base64(replace(replace(variables('$fxv#0'), 'STORAGE_ACCOUNT_NAME', parameters('storageAccountName')), 'BACKEND_LB_IP', parameters('backendLbIp')))]"
+                  },
+                  "networkProfile": {
+                    "networkInterfaceConfigurations": [
+                      {
+                        "name": "feNic",
+                        "properties": {
+                          "primary": true,
+                          "ipConfigurations": [
+                            {
+                              "name": "feIpConfig",
+                              "properties": {
+                                "subnet": {
+                                  "id": "[parameters('frontendSubnetId')]"
+                                },
+                                "applicationGatewayBackendAddressPools": [
+                                  {
+                                    "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')]"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "extensionProfile": {
+                    "extensions": [
+                      {
+                        "name": "AzureMonitorLinuxAgent",
+                        "properties": {
+                          "publisher": "Microsoft.Azure.Monitor",
+                          "type": "AzureMonitorLinuxAgent",
+                          "typeHandlerVersion": "1.0",
+                          "autoUpgradeMinorVersion": true,
+                          "settings": {}
+                        }
+                      },
+                      {
+                        "name": "ApplicationHealthExtension",
+                        "properties": {
+                          "publisher": "Microsoft.ManagedServices",
+                          "type": "ApplicationHealthLinux",
+                          "typeHandlerVersion": "1.0",
+                          "autoUpgradeMinorVersion": true,
+                          "settings": {
+                            "protocol": "http",
+                            "port": 80,
+                            "requestPath": "/",
+                            "intervalInSeconds": 10,
+                            "numberOfProbes": 2
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "overprovision": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Insights/autoscalesettings",
+              "apiVersion": "2022-10-01",
+              "name": "[format('autoscale-frontend-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "enabled": true,
+                "targetResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]",
+                "profiles": [
+                  {
+                    "name": "defaultProfile",
+                    "capacity": {
+                      "minimum": "2",
+                      "maximum": "10",
+                      "default": "2"
+                    },
+                    "rules": [
+                      {
+                        "metricTrigger": {
+                          "metricName": "Percentage CPU",
+                          "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]",
+                          "timeGrain": "PT1M",
+                          "statistic": "Average",
+                          "timeWindow": "PT5M",
+                          "timeAggregation": "Average",
+                          "operator": "GreaterThan",
+                          "threshold": 70
+                        },
+                        "scaleAction": {
+                          "direction": "Increase",
+                          "type": "ChangeCount",
+                          "value": "1",
+                          "cooldown": "PT5M"
+                        }
+                      },
+                      {
+                        "metricTrigger": {
+                          "metricName": "Percentage CPU",
+                          "metricResourceUri": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]",
+                          "timeGrain": "PT1M",
+                          "statistic": "Average",
+                          "timeWindow": "PT5M",
+                          "timeAggregation": "Average",
+                          "operator": "LessThan",
+                          "threshold": 30
+                        },
+                        "scaleAction": {
+                          "direction": "Decrease",
+                          "type": "ChangeCount",
+                          "value": "1",
+                          "cooldown": "PT10M"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "predictiveAutoscalePolicy": {
+                  "scaleMode": "Enabled"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "appGatewayId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+            },
+            "frontendVmssId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env')))]"
+            },
+            "agwIdentityPrincipalId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env'))), '2023-01-31').principalId]"
+            },
+            "frontendVmssPrincipalId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Compute/virtualMachineScaleSets', format('vmss-frontend-{0}', parameters('env'))), '2023-09-01', 'full').identity.principalId]"
+            },
+            "appGatewayPublicIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', format('pip-agw-{0}', parameters('env'))), '2023-11-01').ipAddress]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+      ]
+    },
+    {
+      "condition": "[parameters('deployDbVms')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "db-vms",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "dbSubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.dbSubnetId.value]"
+          },
+          "dbAdminPassword": {
+            "value": "[parameters('dbAdminPassword')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "16879923824923062116"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "dbSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "DB VM を配置するサブネット ID"
+              }
+            },
+            "dbAdminPassword": {
+              "type": "securestring",
+              "metadata": {
+                "description": "DB 管理ユーザーパスワード"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/networkInterfaces",
+              "apiVersion": "2023-11-01",
+              "name": "[format('nic-db-primary-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "ipConfigurations": [
+                  {
+                    "name": "ipconfig1",
+                    "properties": {
+                      "subnet": {
+                        "id": "[parameters('dbSubnetId')]"
+                      },
+                      "privateIPAllocationMethod": "Dynamic"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/networkInterfaces",
+              "apiVersion": "2023-11-01",
+              "name": "[format('nic-db-replica-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "ipConfigurations": [
+                  {
+                    "name": "ipconfig1",
+                    "properties": {
+                      "subnet": {
+                        "id": "[parameters('dbSubnetId')]"
+                      },
+                      "privateIPAllocationMethod": "Dynamic"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachines",
+              "apiVersion": "2023-09-01",
+              "name": "[format('vm-db-primary-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "hardwareProfile": {
+                  "vmSize": "Standard_D2s_v3"
+                },
+                "storageProfile": {
+                  "osDisk": {
+                    "createOption": "FromImage",
+                    "managedDisk": {
+                      "storageAccountType": "Standard_LRS"
+                    },
+                    "diskSizeGB": 64
+                  },
+                  "dataDisks": [
+                    {
+                      "lun": 0,
+                      "createOption": "Empty",
+                      "diskSizeGB": 128,
+                      "managedDisk": {
+                        "storageAccountType": "Standard_LRS"
+                      }
+                    }
+                  ],
+                  "imageReference": {
+                    "publisher": "Canonical",
+                    "offer": "0001-com-ubuntu-server-jammy",
+                    "sku": "22_04-lts-gen2",
+                    "version": "latest"
+                  }
+                },
+                "osProfile": {
+                  "computerName": "db-primary",
+                  "adminUsername": "dbadmin",
+                  "adminPassword": "[parameters('dbAdminPassword')]",
+                  "linuxConfiguration": {
+                    "disablePasswordAuthentication": false
+                  },
+                  "customData": "[base64(replace('#cloud-config\r\n# DB プライマリ VM 初期設定: PostgreSQL 16 インストール + librarydb/libraryuser 作成\r\n# DB_USER_PASSWORD は Bicep 内で置換される\r\nruncmd:\r\n  # Azure VM 起動直後の unattended-upgrades による dpkg ロック競合を回避（最大60秒待機）\r\n  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=60 -y curl ca-certificates lsb-release\r\n  - install -d /usr/share/postgresql-common/pgdg\r\n  - curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc\r\n  - sh -c ''echo \"deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main\" > /etc/apt/sources.list.d/pgdg.list''\r\n  - apt-get update\r\n  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=300 -y postgresql-16\r\n  - systemctl enable postgresql@16-main\r\n  - systemctl start postgresql@16-main\r\n  # PostgreSQL 起動完了待ち（最大 60 秒）\r\n  - |\r\n    for i in $(seq 1 12); do\r\n      if sudo -u postgres psql -c \"SELECT 1\" >/dev/null 2>&1; then\r\n        echo \"[cloud-init] PostgreSQL ready\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] Waiting for PostgreSQL... attempt $i\"\r\n      sleep 5\r\n    done\r\n  # データベース・ユーザー作成\r\n  - sudo -u postgres psql -c \"SELECT 1 FROM pg_database WHERE datname=''librarydb''\" | grep -q 1 || sudo -u postgres psql -c \"CREATE DATABASE librarydb;\"\r\n  - sudo -u postgres psql -c \"SELECT 1 FROM pg_roles WHERE rolname=''libraryuser''\" | grep -q 1 || sudo -u postgres psql -c \"CREATE USER libraryuser WITH PASSWORD ''DB_USER_PASSWORD'';\"\r\n  - sudo -u postgres psql -c \"GRANT ALL PRIVILEGES ON DATABASE librarydb TO libraryuser;\"\r\n  # PostgreSQL 15+ は public スキーマの CREATE 権限がデフォルト剥奪 → Flyway V001 に必要\r\n  - sudo -u postgres psql -d librarydb -c \"GRANT ALL ON SCHEMA public TO libraryuser;\"\r\n  - sudo -u postgres psql -d librarydb -c \"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO libraryuser;\"\r\n  - sudo -u postgres psql -d librarydb -c \"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO libraryuser;\"\r\n  # リモート接続許可: listen_addresses を全インターフェースに変更し、バックエンドサブネットを pg_hba.conf に追加\r\n  - sed -i \"s/^#*listen_addresses.*/listen_addresses = ''*''/\" /etc/postgresql/16/main/postgresql.conf\r\n  - echo \"host all all 10.1.1.0/24 scram-sha-256\" >> /etc/postgresql/16/main/pg_hba.conf\r\n  - systemctl restart postgresql@16-main\r\n  - echo \"[cloud-init] DB primary setup complete\"\r\n', 'DB_USER_PASSWORD', parameters('dbAdminPassword')))]"
+                },
+                "networkProfile": {
+                  "networkInterfaces": [
+                    {
+                      "id": "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-primary-{0}', parameters('env')))]"
+                    }
+                  ]
+                },
+                "diagnosticsProfile": {
+                  "bootDiagnostics": {
+                    "enabled": true
+                  }
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-primary-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachines",
+              "apiVersion": "2023-09-01",
+              "name": "[format('vm-db-replica-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "hardwareProfile": {
+                  "vmSize": "Standard_D2s_v3"
+                },
+                "storageProfile": {
+                  "osDisk": {
+                    "createOption": "FromImage",
+                    "managedDisk": {
+                      "storageAccountType": "Standard_LRS"
+                    },
+                    "diskSizeGB": 64
+                  },
+                  "dataDisks": [
+                    {
+                      "lun": 0,
+                      "createOption": "Empty",
+                      "diskSizeGB": 128,
+                      "managedDisk": {
+                        "storageAccountType": "Standard_LRS"
+                      }
+                    }
+                  ],
+                  "imageReference": {
+                    "publisher": "Canonical",
+                    "offer": "0001-com-ubuntu-server-jammy",
+                    "sku": "22_04-lts-gen2",
+                    "version": "latest"
+                  }
+                },
+                "osProfile": {
+                  "computerName": "db-replica",
+                  "adminUsername": "dbadmin",
+                  "adminPassword": "[parameters('dbAdminPassword')]",
+                  "linuxConfiguration": {
+                    "disablePasswordAuthentication": false
+                  },
+                  "customData": "[base64('#cloud-config\r\nruncmd:\r\n  # Azure VM 起動直後の unattended-upgrades による dpkg ロック競合を回避（最大60秒待機）\r\n  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=60 -y curl ca-certificates lsb-release\r\n  - install -d /usr/share/postgresql-common/pgdg\r\n  - curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc\r\n  - sh -c ''echo \"deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main\" > /etc/apt/sources.list.d/pgdg.list''\r\n  - apt-get update\r\n  - DEBIAN_FRONTEND=noninteractive apt-get install -o DPkg::Lock::Timeout=300 -y postgresql-16\r\n  - systemctl enable postgresql@16-main\r\n  - systemctl start postgresql@16-main\r\n  # リモート接続許可: フェイルオーバー昇格後にバックエンドから接続できるよう設定\r\n  - sed -i \"s/^#*listen_addresses.*/listen_addresses = ''*''/\" /etc/postgresql/16/main/postgresql.conf\r\n  - echo \"host all all 10.1.1.0/24 scram-sha-256\" >> /etc/postgresql/16/main/pg_hba.conf\r\n  - systemctl restart postgresql@16-main\r\n')]"
+                },
+                "networkProfile": {
+                  "networkInterfaces": [
+                    {
+                      "id": "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-replica-{0}', parameters('env')))]"
+                    }
+                  ]
+                },
+                "diagnosticsProfile": {
+                  "bootDiagnostics": {
+                    "enabled": true
+                  }
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkInterfaces', format('nic-db-replica-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachines/extensions",
+              "apiVersion": "2023-09-01",
+              "name": "[format('{0}/{1}', format('vm-db-primary-{0}', parameters('env')), 'AzureMonitorLinuxAgent')]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "publisher": "Microsoft.Azure.Monitor",
+                "type": "AzureMonitorLinuxAgent",
+                "typeHandlerVersion": "1.0",
+                "autoUpgradeMinorVersion": true,
+                "settings": {}
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachines', format('vm-db-primary-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Compute/virtualMachines/extensions",
+              "apiVersion": "2023-09-01",
+              "name": "[format('{0}/{1}', format('vm-db-replica-{0}', parameters('env')), 'AzureMonitorLinuxAgent')]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "publisher": "Microsoft.Azure.Monitor",
+                "type": "AzureMonitorLinuxAgent",
+                "typeHandlerVersion": "1.0",
+                "autoUpgradeMinorVersion": true,
+                "settings": {}
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachines', format('vm-db-replica-{0}', parameters('env')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "dbPrimaryPrivateIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', format('nic-db-primary-{0}', parameters('env'))), '2023-11-01').ipConfigurations[0].properties.privateIPAddress]"
+            },
+            "dbReplicaPrivateIp": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', format('nic-db-replica-{0}', parameters('env'))), '2023-11-01').ipConfigurations[0].properties.privateIPAddress]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "storage-roles",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "storageAccountName": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
+          },
+          "backendVmssPrincipalId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.backendVmssPrincipalId.value]"
+          },
+          "frontendVmssPrincipalId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss'), '2025-04-01').outputs.frontendVmssPrincipalId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "11024006188941988586"
+            }
+          },
+          "parameters": {
+            "storageAccountName": {
+              "type": "string",
+              "metadata": {
+                "description": "ストレージアカウント名"
+              }
+            },
+            "backendVmssPrincipalId": {
+              "type": "string",
+              "metadata": {
+                "description": "バックエンド VMSS のシステム割り当てマネージド ID プリンシパル ID"
+              }
+            },
+            "frontendVmssPrincipalId": {
+              "type": "string",
+              "metadata": {
+                "description": "フロントエンド VMSS のシステム割り当てマネージド ID プリンシパル ID"
+              }
+            }
+          },
+          "variables": {
+            "storageBlobDataReaderRoleId": "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), parameters('backendVmssPrincipalId'), variables('storageBlobDataReaderRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataReaderRoleId'))]",
+                "principalId": "[parameters('backendVmssPrincipalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName')), parameters('frontendVmssPrincipalId'), variables('storageBlobDataReaderRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataReaderRoleId'))]",
+                "principalId": "[parameters('frontendVmssPrincipalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "keyvault-roles",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "keyVaultName": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultName.value]"
+          },
+          "agwIdentityPrincipalId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss'), '2025-04-01').outputs.agwIdentityPrincipalId.value]"
+          },
+          "backendVmssPrincipalId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.backendVmssPrincipalId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "4659499624449380"
+            }
+          },
+          "parameters": {
+            "keyVaultName": {
+              "type": "string",
+              "metadata": {
+                "description": "Key Vault 名"
+              }
+            },
+            "agwIdentityPrincipalId": {
+              "type": "string",
+              "metadata": {
+                "description": "AGW User-Assigned Managed Identity のプリンシパル ID"
+              }
+            },
+            "backendVmssPrincipalId": {
+              "type": "string",
+              "metadata": {
+                "description": "バックエンド VMSS のシステム割り当てマネージド ID プリンシパル ID"
+              }
+            }
+          },
+          "variables": {
+            "keyVaultSecretsUserRoleId": "4633458b-17de-408a-b874-0445c86b69e6"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), parameters('agwIdentityPrincipalId'), variables('keyVaultSecretsUserRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
+                "principalId": "[parameters('agwIdentityPrincipalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), parameters('backendVmssPrincipalId'), variables('keyVaultSecretsUserRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
+                "principalId": "[parameters('backendVmssPrincipalId')]",
+                "principalType": "ServicePrincipal"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "condition": "[parameters('deployDcr')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "dcr-associations",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "dcrId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring'), '2025-04-01').outputs.dcrId.value]"
+          },
+          "backendVmssName": {
+            "value": "[format('vmss-backend-{0}', parameters('env'))]"
+          },
+          "frontendVmssName": {
+            "value": "[format('vmss-frontend-{0}', parameters('env'))]"
+          },
+          "dbPrimaryVmName": {
+            "value": "[format('vm-db-primary-{0}', parameters('env'))]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "9316029265230667069"
+            }
+          },
+          "parameters": {
+            "dcrId": {
+              "type": "string",
+              "metadata": {
+                "description": "Data Collection Rule のリソース ID"
+              }
+            },
+            "backendVmssName": {
+              "type": "string",
+              "metadata": {
+                "description": "バックエンド VMSS 名"
+              }
+            },
+            "frontendVmssName": {
+              "type": "string",
+              "metadata": {
+                "description": "フロントエンド VMSS 名"
+              }
+            },
+            "dbPrimaryVmName": {
+              "type": "string",
+              "metadata": {
+                "description": "DB Primary VM 名"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Insights/dataCollectionRuleAssociations",
+              "apiVersion": "2022-06-01",
+              "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+              "name": "dcra-backend",
+              "properties": {
+                "dataCollectionRuleId": "[parameters('dcrId')]"
+              }
+            },
+            {
+              "type": "Microsoft.Insights/dataCollectionRuleAssociations",
+              "apiVersion": "2022-06-01",
+              "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('frontendVmssName'))]",
+              "name": "dcra-frontend",
+              "properties": {
+                "dataCollectionRuleId": "[parameters('dcrId')]"
+              }
+            },
+            {
+              "type": "Microsoft.Insights/dataCollectionRuleAssociations",
+              "apiVersion": "2022-06-01",
+              "scope": "[resourceId('Microsoft.Compute/virtualMachines', parameters('dbPrimaryVmName'))]",
+              "name": "dcra-db-primary",
+              "properties": {
+                "dataCollectionRuleId": "[parameters('dcrId')]"
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+      ]
+    }
+  ]
+}
