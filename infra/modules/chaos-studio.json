@@ -1,0 +1,474 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.44.1.10279",
+      "templateHash": "9023742665887559862"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "デプロイリージョン"
+      }
+    },
+    "env": {
+      "type": "string",
+      "allowedValues": [
+        "prod",
+        "stg",
+        "dev"
+      ],
+      "metadata": {
+        "description": "環境識別子（prod 等）"
+      }
+    },
+    "backendVmssName": {
+      "type": "string",
+      "metadata": {
+        "description": "Backend VMSS 名"
+      }
+    },
+    "dbPrimaryVmName": {
+      "type": "string",
+      "metadata": {
+        "description": "DB プライマリ VM 名"
+      }
+    },
+    "enableAgentBasedFaults": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Agent-Based Faults（CPU pressure / Network Delay）を有効化するか"
+      }
+    },
+    "backendVmssInstanceIds": {
+      "type": "string",
+      "defaultValue": "[[0,1]",
+      "metadata": {
+        "description": "実験ターゲットにする VMSS インスタンス ID のリスト（例: [24,25]）。JSON 配列文字列形式。\n⚠ スケールアウト後は deploy-phase3-aiops.ps1 が自動取得。手動再デプロイ時は az vmss list-instances で現在の ID を確認すること。\n⚠ CPU 平均閾値アラート(80%)を超えるには全インスタンスを対象にする必要がある。"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('id-chaos-agent-{0}', parameters('env'))]",
+      "location": "[parameters('location')]"
+    },
+    {
+      "type": "Microsoft.Chaos/targets",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+      "name": "Microsoft-VirtualMachineScaleSet",
+      "properties": {}
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Chaos/targets",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+      "name": "Microsoft-Agent",
+      "properties": {
+        "identities": [
+          {
+            "type": "AzureManagedIdentity",
+            "clientId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-chaos-agent-{0}', parameters('env'))), '2023-01-31').clientId]",
+            "tenantId": "[tenant().tenantId]"
+          }
+        ]
+      },
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-VirtualMachineScaleSet')]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-chaos-agent-{0}', parameters('env')))]"
+      ]
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Compute/virtualMachineScaleSets/extensions",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}/{1}', parameters('backendVmssName'), 'InstallLibssl11')]",
+      "properties": {
+        "publisher": "Microsoft.Azure.Extensions",
+        "type": "CustomScript",
+        "typeHandlerVersion": "2.1",
+        "autoUpgradeMinorVersion": true,
+        "suppressFailures": true,
+        "settings": {
+          "script": "[base64('#!/bin/bash\nset -e\n# libssl1.1 install (Ubuntu 22.04 does not include it)\nif ! dpkg -l libssl1.1 2>/dev/null | grep -q \"^ii\"; then\n  wget -q \"http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb\" -O /tmp/libssl1.1.deb && dpkg -i /tmp/libssl1.1.deb && rm -f /tmp/libssl1.1.deb\nfi\nldconfig\n# Install Chaos Agent fault dependencies\nDEBIAN_FRONTEND=noninteractive apt-get install -y stress-ng iproute2 unzip 2>/dev/null || true\necho \"Chaos dependencies installed: stress-ng=$(which stress-ng 2>/dev/null) tc=$(which tc 2>/dev/null)\"')]"
+        }
+      }
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Compute/virtualMachineScaleSets/extensions",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}/{1}', parameters('backendVmssName'), 'ChaosAgent')]",
+      "properties": {
+        "publisher": "Microsoft.Azure.Chaos",
+        "type": "ChaosLinuxAgent",
+        "typeHandlerVersion": "1.0",
+        "autoUpgradeMinorVersion": false,
+        "forceUpdateTag": "v4",
+        "suppressFailures": true,
+        "settings": {
+          "profile": "[reference(extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent'), '2023-11-01').agentProfileId]",
+          "auth.msi.clientid": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-chaos-agent-{0}', parameters('env'))), '2023-01-31').clientId]"
+        },
+        "provisionAfterExtensions": [
+          "InstallLibssl11"
+        ]
+      },
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent')]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-chaos-agent-{0}', parameters('env')))]",
+        "[resourceId('Microsoft.Compute/virtualMachineScaleSets/extensions', parameters('backendVmssName'), 'InstallLibssl11')]"
+      ]
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Chaos/targets/capabilities",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+      "name": "[format('{0}/{1}', 'Microsoft-Agent', 'CpuPressure-1.0')]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent')]"
+      ]
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Chaos/targets/capabilities",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+      "name": "[format('{0}/{1}', 'Microsoft-Agent', 'NetworkLatency-1.2')]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent')]"
+      ]
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Chaos/targets/capabilities",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+      "name": "[format('{0}/{1}', 'Microsoft-Agent', 'PhysicalMemoryPressure-1.0')]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Chaos/targets",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachines', parameters('dbPrimaryVmName'))]",
+      "name": "Microsoft-VirtualMachine",
+      "properties": {}
+    },
+    {
+      "type": "Microsoft.Chaos/targets/capabilities",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachines', parameters('dbPrimaryVmName'))]",
+      "name": "[format('{0}/{1}', 'Microsoft-VirtualMachine', 'Shutdown-1.0')]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachines', parameters('dbPrimaryVmName')), 'Microsoft.Chaos/targets', 'Microsoft-VirtualMachine')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Chaos/targets/capabilities",
+      "apiVersion": "2023-11-01",
+      "scope": "[resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName'))]",
+      "name": "[format('{0}/{1}', 'Microsoft-VirtualMachineScaleSet', 'Shutdown-1.0')]",
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-VirtualMachineScaleSet')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Chaos/experiments",
+      "apiVersion": "2023-11-01",
+      "name": "[format('exp-backend-vm-stop-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "steps": [
+          {
+            "name": "Stop one backend instance",
+            "branches": [
+              {
+                "name": "branch1",
+                "actions": [
+                  {
+                    "type": "continuous",
+                    "name": "urn:csci:microsoft:virtualMachineScaleSet:shutdown/1.0",
+                    "duration": "PT15M",
+                    "parameters": [
+                      {
+                        "key": "abruptShutdown",
+                        "value": "false"
+                      },
+                      {
+                        "key": "instances",
+                        "value": "[parameters('backendVmssInstanceIds')]"
+                      }
+                    ],
+                    "selectorId": "selector1"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "selectors": [
+          {
+            "type": "List",
+            "id": "selector1",
+            "targets": [
+              {
+                "type": "ChaosTarget",
+                "id": "[format('{0}/providers/Microsoft.Chaos/targets/Microsoft-VirtualMachineScaleSet', resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')))]"
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-VirtualMachineScaleSet')]"
+      ]
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Chaos/experiments",
+      "apiVersion": "2023-11-01",
+      "name": "[format('exp-backend-cpu-pressure-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "steps": [
+          {
+            "name": "Apply CPU pressure",
+            "branches": [
+              {
+                "name": "branch1",
+                "actions": [
+                  {
+                    "type": "continuous",
+                    "name": "urn:csci:microsoft:agent:cpuPressure/1.0",
+                    "duration": "PT10M",
+                    "parameters": [
+                      {
+                        "key": "pressureLevel",
+                        "value": "95"
+                      },
+                      {
+                        "key": "virtualMachineScaleSetInstances",
+                        "value": "[parameters('backendVmssInstanceIds')]"
+                      }
+                    ],
+                    "selectorId": "selector2"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "selectors": [
+          {
+            "type": "List",
+            "id": "selector2",
+            "targets": [
+              {
+                "type": "ChaosTarget",
+                "id": "[format('{0}/providers/Microsoft.Chaos/targets/Microsoft-Agent', resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')))]"
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent')]",
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets/capabilities', 'Microsoft-Agent', 'CpuPressure-1.0')]"
+      ]
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Chaos/experiments",
+      "apiVersion": "2023-11-01",
+      "name": "[format('exp-backend-memory-pressure-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "steps": [
+          {
+            "name": "Apply memory pressure",
+            "branches": [
+              {
+                "name": "branch1",
+                "actions": [
+                  {
+                    "type": "continuous",
+                    "name": "urn:csci:microsoft:agent:physicalMemoryPressure/1.0",
+                    "duration": "PT15M",
+                    "parameters": [
+                      {
+                        "key": "pressureLevel",
+                        "value": "90"
+                      },
+                      {
+                        "key": "virtualMachineScaleSetInstances",
+                        "value": "[parameters('backendVmssInstanceIds')]"
+                      }
+                    ],
+                    "selectorId": "selector5"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "selectors": [
+          {
+            "type": "List",
+            "id": "selector5",
+            "targets": [
+              {
+                "type": "ChaosTarget",
+                "id": "[format('{0}/providers/Microsoft.Chaos/targets/Microsoft-Agent', resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')))]"
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent')]",
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets/capabilities', 'Microsoft-Agent', 'PhysicalMemoryPressure-1.0')]"
+      ]
+    },
+    {
+      "condition": "[parameters('enableAgentBasedFaults')]",
+      "type": "Microsoft.Chaos/experiments",
+      "apiVersion": "2023-11-01",
+      "name": "[format('exp-api-network-delay-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "steps": [
+          {
+            "name": "Apply network delay",
+            "branches": [
+              {
+                "name": "branch1",
+                "actions": [
+                  {
+                    "type": "continuous",
+                    "name": "urn:csci:microsoft:agent:networkLatency/1.2",
+                    "duration": "PT10M",
+                    "parameters": [
+                      {
+                        "key": "latencyInMilliseconds",
+                        "value": "2000"
+                      },
+                      {
+                        "key": "destinationFilters",
+                        "value": "[[{\"address\":\"0.0.0.0\",\"subnetMask\":\"0.0.0.0\"}]"
+                      },
+                      {
+                        "key": "virtualMachineScaleSetInstances",
+                        "value": "[parameters('backendVmssInstanceIds')]"
+                      }
+                    ],
+                    "selectorId": "selector3"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "selectors": [
+          {
+            "type": "List",
+            "id": "selector3",
+            "targets": [
+              {
+                "type": "ChaosTarget",
+                "id": "[format('{0}/providers/Microsoft.Chaos/targets/Microsoft-Agent', resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')))]"
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets', 'Microsoft-Agent')]",
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachineScaleSets', parameters('backendVmssName')), 'Microsoft.Chaos/targets/capabilities', 'Microsoft-Agent', 'NetworkLatency-1.2')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Chaos/experiments",
+      "apiVersion": "2023-11-01",
+      "name": "[format('exp-db-primary-stop-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "steps": [
+          {
+            "name": "Stop DB primary VM",
+            "branches": [
+              {
+                "name": "branch1",
+                "actions": [
+                  {
+                    "type": "continuous",
+                    "name": "urn:csci:microsoft:virtualMachine:shutdown/1.0",
+                    "duration": "PT15M",
+                    "parameters": [
+                      {
+                        "key": "abruptShutdown",
+                        "value": "false"
+                      }
+                    ],
+                    "selectorId": "selector4"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "selectors": [
+          {
+            "type": "List",
+            "id": "selector4",
+            "targets": [
+              {
+                "type": "ChaosTarget",
+                "id": "[format('{0}/providers/Microsoft.Chaos/targets/Microsoft-VirtualMachine', resourceId('Microsoft.Compute/virtualMachines', parameters('dbPrimaryVmName')))]"
+              }
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[extensionResourceId(resourceId('Microsoft.Compute/virtualMachines', parameters('dbPrimaryVmName')), 'Microsoft.Chaos/targets', 'Microsoft-VirtualMachine')]"
+      ]
+    }
+  ],
+  "outputs": {
+    "chaosAgentIdentityResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-chaos-agent-{0}', parameters('env')))]"
+    },
+    "chaosAgentIdentityClientId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-chaos-agent-{0}', parameters('env'))), '2023-01-31').clientId]"
+    }
+  }
+}
