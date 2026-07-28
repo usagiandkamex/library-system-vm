@@ -1,0 +1,78 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.43.8.12551",
+      "templateHash": "10320461891792238443"
+    }
+  },
+  "parameters": {
+    "sreAgentPrincipalId": {
+      "type": "string",
+      "metadata": {
+        "description": "SRE Agent マネージドアイデンティティのプリンシパル ID"
+      }
+    },
+    "keyVaultName": {
+      "type": "string",
+      "metadata": {
+        "description": "Key Vault 名（Key Vault Secrets User ロールの付与対象）"
+      }
+    }
+  },
+  "variables": {
+    "monitoringReaderId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')]",
+    "readerId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')]",
+    "virtualMachineContributorId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '9980e02c-c2be-4d73-94e8-173b1dc7cf3c')]",
+    "keyVaultSecretsUserId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, parameters('sreAgentPrincipalId'), variables('monitoringReaderId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('monitoringReaderId')]",
+        "principalId": "[parameters('sreAgentPrincipalId')]",
+        "principalType": "ServicePrincipal",
+        "description": "SRE Agent: Log Analytics / Azure Monitor データ読み取り"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, parameters('sreAgentPrincipalId'), variables('readerId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('readerId')]",
+        "principalId": "[parameters('sreAgentPrincipalId')]",
+        "principalType": "ServicePrincipal",
+        "description": "SRE Agent: リソース一覧・設定参照"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, parameters('sreAgentPrincipalId'), variables('virtualMachineContributorId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('virtualMachineContributorId')]",
+        "principalId": "[parameters('sreAgentPrincipalId')]",
+        "principalType": "ServicePrincipal",
+        "description": "SRE Agent: VM / VMSS 操作（インシデント自動修復）"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), parameters('sreAgentPrincipalId'), variables('keyVaultSecretsUserId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('keyVaultSecretsUserId')]",
+        "principalId": "[parameters('sreAgentPrincipalId')]",
+        "principalType": "ServicePrincipal",
+        "description": "SRE Agent: Key Vault シークレット参照"
+      }
+    }
+  ]
+}

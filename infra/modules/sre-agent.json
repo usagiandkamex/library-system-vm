@@ -1,0 +1,87 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.43.8.12551",
+      "templateHash": "18136234994036293547"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "デプロイリージョン（SRE Agent は Japan East 非対応のため eastus 等を指定）"
+      }
+    },
+    "env": {
+      "type": "string",
+      "metadata": {
+        "description": "環境識別子（prod 等）"
+      }
+    },
+    "targetResourceGroupName": {
+      "type": "string",
+      "metadata": {
+        "description": "監視対象リソースグループ名"
+      }
+    },
+    "logAnalyticsWorkspaceId": {
+      "type": "string",
+      "metadata": {
+        "description": "law-library-prod の Azure リソース ID"
+      }
+    },
+    "appInsightsId": {
+      "type": "string",
+      "metadata": {
+        "description": "appi-library-prod の Azure リソース ID"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.SREAgent/agents",
+      "apiVersion": "2025-12-01",
+      "name": "[format('sre-agent-library-{0}', parameters('env'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "targetScope": {
+          "resourceGroupId": "[resourceId('Microsoft.Resources/resourceGroups', parameters('targetResourceGroupName'))]"
+        },
+        "dataConnectors": [
+          {
+            "type": "LogAnalyticsWorkspace",
+            "resourceId": "[parameters('logAnalyticsWorkspaceId')]"
+          },
+          {
+            "type": "ApplicationInsights",
+            "resourceId": "[parameters('appInsightsId')]"
+          }
+        ],
+        "displayName": "[format('Library System SRE Agent ({0})', parameters('env'))]",
+        "description": "図書館書籍検索システム (rg-library-prod) の自律監視・インシデント対応"
+      }
+    }
+  ],
+  "outputs": {
+    "sreAgentManagedIdentityPrincipalId": {
+      "type": "string",
+      "metadata": {
+        "description": "SRE Agent マネージドアイデンティティのプリンシパル ID（RBAC 割り当てに使用）"
+      },
+      "value": "[reference(resourceId('Microsoft.SREAgent/agents', format('sre-agent-library-{0}', parameters('env'))), '2025-12-01', 'full').identity.principalId]"
+    },
+    "sreAgentResourceId": {
+      "type": "string",
+      "metadata": {
+        "description": "SRE Agent のリソース ID"
+      },
+      "value": "[resourceId('Microsoft.SREAgent/agents', format('sre-agent-library-{0}', parameters('env')))]"
+    }
+  }
+}
