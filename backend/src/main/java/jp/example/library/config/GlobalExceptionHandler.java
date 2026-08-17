@@ -1,5 +1,9 @@
 package jp.example.library.config;
 
+import jp.example.library.exception.DuplicateIsbnException;
+import jp.example.library.exception.DuplicateReservationException;
+import jp.example.library.exception.ForbiddenOperationException;
+import jp.example.library.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -27,6 +31,30 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return error(HttpStatus.BAD_REQUEST, "パラメーターの形式が不正です");
+    }
+
+    /** ISBN 重複 */
+    @ExceptionHandler(DuplicateIsbnException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicateIsbn(DuplicateIsbnException ex) {
+        return error(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    /** 予約重複 */
+    @ExceptionHandler(DuplicateReservationException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicateReservation(DuplicateReservationException ex) {
+        return error(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    /** 権限不足な操作（所有権なしなど） */
+    @ExceptionHandler(ForbiddenOperationException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(ForbiddenOperationException ex) {
+        return error(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    /** リソース未検出 */
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNotFound(ResourceNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
     /** 汎用サーバーエラー */

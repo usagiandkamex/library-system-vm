@@ -41,13 +41,14 @@ class AuthServiceTest {
         sampleUser.setUserId(1);
         sampleUser.setUsername("user01");
         sampleUser.setPasswordHash("$2b$12$hashedpassword");
+        sampleUser.setRole("USER");
     }
 
     @Test
     void login_正常系_JWTトークンが返される() {
         when(userRepository.findByUsername("user01")).thenReturn(Optional.of(sampleUser));
         when(passwordEncoder.matches("Password@123", "$2b$12$hashedpassword")).thenReturn(true);
-        when(jwtUtil.generateToken("user01")).thenReturn("mock.jwt.token");
+        when(jwtUtil.generateToken("user01", "USER")).thenReturn("mock.jwt.token");
         when(jwtUtil.extractExpiration("mock.jwt.token"))
                 .thenReturn(java.time.OffsetDateTime.now().plusHours(1));
 
@@ -67,7 +68,7 @@ class AuthServiceTest {
 
         assertThat(result).isEmpty();
         // JWT は生成されない
-        verify(jwtUtil, never()).generateToken(any());
+        verify(jwtUtil, never()).generateToken(any(), any());
     }
 
     @Test
@@ -83,7 +84,7 @@ class AuthServiceTest {
     void login_ユーザー存在確認とパスワード検証後にlastLoginAtが更新される() {
         when(userRepository.findByUsername("user01")).thenReturn(Optional.of(sampleUser));
         when(passwordEncoder.matches(any(), any())).thenReturn(true);
-        when(jwtUtil.generateToken(any())).thenReturn("mock.token");
+        when(jwtUtil.generateToken(any(), any())).thenReturn("mock.token");
         when(jwtUtil.extractExpiration(any())).thenReturn(java.time.OffsetDateTime.now().plusHours(1));
 
         authService.login("user01", "Password@123");

@@ -242,6 +242,15 @@ resource spokeVnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
           routeTable: { id: udr.id }
         }
       }
+      {
+        name: 'snet-privatelink'
+        properties: {
+          addressPrefix: '10.1.4.0/24'
+          networkSecurityGroup: { id: backendNsg.id }
+          // プライベートエンドポイントのため NW ポリシーを無効化
+          privateEndpointNetworkPolicies: 'Disabled'
+        }
+      }
     ]
   }
 }
@@ -266,3 +275,4 @@ output frontendSubnetId string = resourceId('Microsoft.Network/virtualNetworks/s
 output appGatewaySubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', spokeVnet.name, 'snet-appgateway')
 output backendSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', spokeVnet.name, 'snet-backend')
 output dbSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', spokeVnet.name, 'snet-db')
+output privateLinkSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', spokeVnet.name, 'snet-privatelink')

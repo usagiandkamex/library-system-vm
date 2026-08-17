@@ -122,7 +122,21 @@ module storage 'modules/storage.bicep' = {
     env: env
   }
 }
-// ─── バックエンド VMSS + Internal LB ─────────────
+// ─── プライベートエンドポイント（KV / ストレージ）─────
+// VMSS の cloud-init が publicNetworkAccess=Disabled の KV / ストレージに
+// VNet 経由で到達できるようにする（スケールアウト/コールドスタート対応）
+module privateEndpoints 'modules/private-endpoints.bicep' = {
+  name: 'private-endpoints'
+  scope: rg
+  params: {
+    location: location
+    env: env
+    spokeVnetId: spokeNetwork.outputs.spokeVnetId
+    privateLinkSubnetId: spokeNetwork.outputs.privateLinkSubnetId
+    keyVaultId: keyvault.outputs.keyVaultId
+    storageAccountId: storage.outputs.storageAccountId
+  }
+}// ─── バックエンド VMSS + Internal LB ─────────────
 module backendVmss 'modules/backend-vmss.bicep' = {
   name: 'backend-vmss'
   scope: rg
@@ -136,6 +150,10 @@ module backendVmss 'modules/backend-vmss.bicep' = {
     adminPassword: vmssAdminPassword
     dbPrimaryIp: deployDbVms ? dbVms.outputs.dbPrimaryPrivateIp : existingDbPrimaryIp
   }
+  // PE / プライベート DNS が整う前に起動しないよう依存を強制
+  dependsOn: [
+    privateEndpoints
+  ]
 }
 
 // ─── フロントエンド VMSS + App Gateway ────────────
@@ -151,8 +169,10 @@ module frontendVmss 'modules/frontend-vmss.bicep' = {
     backendLbIp: backendVmss.outputs.internalLbPrivateIp
     adminPassword: vmssAdminPassword
     tlsCertSecretId: tlsCertSecretId
-  }
-}
+  }  // PE / プライベート DNS が整う前に起動しないよう依存を強制
+  dependsOn: [
+    privateEndpoints
+  ]}
 
 // ─── DB VM（primary / replica）──────────────────
 // deployDbVms=false の場合はスキップ（既存 VM の customData は変更不可）

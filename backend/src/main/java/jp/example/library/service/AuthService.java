@@ -34,8 +34,8 @@ public class AuthService {
                 .map(user -> {
                     user.setLastLoginAt(OffsetDateTime.now());
                     userRepository.save(user);
-                    String token = jwtUtil.generateToken(username);
-                    return new LoginResponse(token, jwtUtil.extractExpiration(token));
+                    String token = jwtUtil.generateToken(username, user.getRole());
+                    return new LoginResponse(token, jwtUtil.extractExpiration(token), user.getRole());
                 });
     }
 }

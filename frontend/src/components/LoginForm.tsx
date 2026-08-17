@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import Box from '@mui/material/Box';
+import TextField from '@mui/material/TextField';
+import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
+import Stack from '@mui/material/Stack';
 
 interface Props {
   onLogin: (username: string, password: string) => void;
@@ -18,45 +23,36 @@ export function LoginForm({ onLogin, isLoading, error }: Props) {
   };
 
   return (
-    <form onSubmit={handleSubmit} style={{ maxWidth: 400, margin: '0 auto' }}>
-      <div style={{ marginBottom: '16px' }}>
-        <label htmlFor="username" style={{ display: 'block', marginBottom: '4px' }}>
-          ユーザー名
-        </label>
-        <input
+    <Box component="form" onSubmit={handleSubmit}>
+      <Stack spacing={2}>
+        <TextField
           id="username"
-          type="text"
+          label="ユーザー名"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
           autoComplete="username"
+          fullWidth
         />
-      </div>
-      <div style={{ marginBottom: '16px' }}>
-        <label htmlFor="password" style={{ display: 'block', marginBottom: '4px' }}>
-          パスワード
-        </label>
-        <input
+        <TextField
           id="password"
+          label="パスワード"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          style={{ width: '100%', padding: '8px', boxSizing: 'border-box' }}
           autoComplete="current-password"
+          fullWidth
         />
-      </div>
-      {error && (
-        <p role="alert" style={{ color: '#721c24', marginBottom: '12px' }}>
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={isLoading || !username || !password}
-        style={{ width: '100%', padding: '10px', fontSize: '16px' }}
-      >
-        {isLoading ? 'ログイン中...' : 'ログイン'}
-      </button>
-    </form>
+        {error && <Alert severity="error" role="alert">{error}</Alert>}
+        <Button
+          type="submit"
+          variant="contained"
+          size="large"
+          disabled={isLoading || !username || !password}
+          fullWidth
+        >
+          {isLoading ? 'ログイン中...' : 'ログイン'}
+        </Button>
+      </Stack>
+    </Box>
   );
 }

@@ -1,71 +1,104 @@
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Typography from '@mui/material/Typography';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import Paper from '@mui/material/Paper';
+import Chip from '@mui/material/Chip';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import type { BookDetailResponse } from '../types';
 
 interface Props {
   book: BookDetailResponse;
   onBack: () => void;
+  onReserve?: (collectionId: number) => void;
+  reservingId?: number | null;
 }
 
-export function BookDetail({ book, onBack }: Props) {
+export function BookDetail({ book, onBack, onReserve, reservingId }: Props) {
   return (
-    <div>
-      <button onClick={onBack} style={{ marginBottom: '16px' }}>← 戻る</button>
+    <Box>
+      <Button startIcon={<ArrowBackIcon />} onClick={onBack} sx={{ mb: 2 }}>
+        戻る
+      </Button>
 
-      <h2>{book.title}</h2>
-      <table style={{ borderCollapse: 'collapse', marginBottom: '24px' }}>
-        <tbody>
-          <tr><th style={thStyle}>著者</th><td>{book.author}</td></tr>
-          <tr><th style={thStyle}>出版社</th><td>{book.publisher}</td></tr>
-          <tr><th style={thStyle}>出版年</th><td>{book.publishedYear}年</td></tr>
-          <tr><th style={thStyle}>ISBN</th><td>{book.isbn}</td></tr>
-        </tbody>
-      </table>
+      <Typography variant="h4" component="h2" gutterBottom>
+        {book.title}
+      </Typography>
 
-      <h3>所蔵館一覧</h3>
+      <TableContainer component={Paper} variant="outlined" sx={{ mb: 3, maxWidth: 480 }}>
+        <Table size="small">
+          <TableBody>
+            <TableRow>
+              <TableCell component="th" sx={{ fontWeight: 'bold', width: 120 }}>著者</TableCell>
+              <TableCell>{book.author}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell component="th" sx={{ fontWeight: 'bold' }}>出版社</TableCell>
+              <TableCell>{book.publisher}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell component="th" sx={{ fontWeight: 'bold' }}>出版年</TableCell>
+              <TableCell>{book.publishedYear}年</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell component="th" sx={{ fontWeight: 'bold' }}>ISBN</TableCell>
+              <TableCell>{book.isbn}</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      <Typography variant="h6" component="h3" gutterBottom>
+        所蔵館一覧
+      </Typography>
       {book.collections.length === 0 ? (
-        <p>この書籍を所蔵している図書館はありません。</p>
+        <Typography color="text.secondary">この書籍を所蔵している図書館はありません。</Typography>
       ) : (
-        <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-          <thead>
-            <tr>
-              <th style={thStyle}>図書館名</th>
-              <th style={thStyle}>住所</th>
-              <th style={thStyle}>貸出状況</th>
-            </tr>
-          </thead>
-          <tbody>
-            {book.collections.map((col) => (
-              <tr key={col.libraryId}>
-                <td style={tdStyle}>{col.libraryName}</td>
-                <td style={tdStyle}>{col.libraryAddress}</td>
-                <td style={tdStyle}>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 12,
-                      backgroundColor: col.isAvailable ? '#d4edda' : '#f8d7da',
-                      color: col.isAvailable ? '#155724' : '#721c24',
-                    }}
-                  >
-                    {col.isAvailable ? '貸出可' : '貸出中'}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>図書館名</TableCell>
+                <TableCell>住所</TableCell>
+                <TableCell>貸出状況</TableCell>
+                {onReserve && <TableCell>予約</TableCell>}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {book.collections.map((col) => (
+                <TableRow key={col.libraryId}>
+                  <TableCell>{col.libraryName}</TableCell>
+                  <TableCell>{col.libraryAddress}</TableCell>
+                  <TableCell>
+                    <Chip
+                      label={col.isAvailable ? '貸出可' : '貸出中'}
+                      color={col.isAvailable ? 'success' : 'error'}
+                      size="small"
+                    />
+                  </TableCell>
+                  {onReserve && (
+                    <TableCell>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        disabled={reservingId === col.collectionId}
+                        onClick={() => onReserve(col.collectionId)}
+                      >
+                        {reservingId === col.collectionId ? '予約中...' : '予約する'}
+                      </Button>
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
-    </div>
+    </Box>
   );
 }
-
-const thStyle: React.CSSProperties = {
-  textAlign: 'left',
-  padding: '6px 12px',
-  backgroundColor: '#f5f5f5',
-  border: '1px solid #ddd',
-};
-
-const tdStyle: React.CSSProperties = {
-  padding: '6px 12px',
-  border: '1px solid #ddd',
-};

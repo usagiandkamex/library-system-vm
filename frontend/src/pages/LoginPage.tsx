@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Box from '@mui/material/Box';
+import Paper from '@mui/material/Paper';
+import Typography from '@mui/material/Typography';
 import { LoginForm } from '../components/LoginForm';
 import { login } from '../services/authService';
 
@@ -13,7 +16,7 @@ export function LoginPage() {
     setError(null);
     try {
       await login(username, password);
-      navigate('/search');
+      navigate('/home');
     } catch {
       setError('ユーザー名またはパスワードが正しくありません');
     } finally {
@@ -22,9 +25,16 @@ export function LoginPage() {
   };
 
   return (
-    <div style={{ maxWidth: 400, margin: '80px auto', padding: '0 16px' }}>
-      <h1 style={{ textAlign: 'center', marginBottom: '32px' }}>図書館蔵書検索</h1>
-      <LoginForm onLogin={handleLogin} isLoading={isLoading} error={error} />
-    </div>
+    <Box sx={{ maxWidth: 420, mx: 'auto', mt: 10, px: 2 }}>
+      <Typography variant="h4" component="h1" align="center" gutterBottom>
+        サンプル市図書館
+      </Typography>
+      <Typography variant="subtitle1" align="center" color="text.secondary" sx={{ mb: 3 }}>
+        蔵書検索システム
+      </Typography>
+      <Paper elevation={3} sx={{ p: 4 }}>
+        <LoginForm onLogin={handleLogin} isLoading={isLoading} error={error} />
+      </Paper>
+    </Box>
   );
 }

@@ -15,12 +15,13 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// レスポンスインターセプター: 401 は認証切れとして token を削除
+// レスポンスインターセプター: 401 は認証切れとして token/role を削除
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('token');
+      localStorage.removeItem('role');
     }
     return Promise.reject(error);
   }

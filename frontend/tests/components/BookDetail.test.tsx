@@ -12,12 +12,14 @@ const sampleDetail: BookDetailResponse = {
   publishedYear: 1905,
   collections: [
     {
+      collectionId: 10,
       libraryId: 1,
       libraryName: '中央図書館',
       libraryAddress: '東京都千代田区1-1',
       isAvailable: true,
     },
     {
+      collectionId: 11,
       libraryId: 2,
       libraryName: '北図書館',
       libraryAddress: '東京都北区1-1',
@@ -60,5 +62,19 @@ describe('BookDetail', () => {
     render(<BookDetail book={sampleDetail} onBack={onBack} />);
     screen.getByRole('button', { name: /戻る/ }).click();
     expect(onBack).toHaveBeenCalled();
+  });
+
+  it('onReserve が渡されると予約ボタンを表示し、collectionId で呼び出す', () => {
+    const onReserve = vi.fn();
+    render(<BookDetail book={sampleDetail} onBack={vi.fn()} onReserve={onReserve} />);
+    const buttons = screen.getAllByRole('button', { name: /予約する/ });
+    expect(buttons).toHaveLength(2);
+    buttons[0].click();
+    expect(onReserve).toHaveBeenCalledWith(10);
+  });
+
+  it('onReserve がない場合は予約ボタンを表示しない', () => {
+    render(<BookDetail book={sampleDetail} onBack={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /予約する/ })).not.toBeInTheDocument();
   });
 });
