@@ -38,11 +38,13 @@
       - [3.5.1 Chaos Studio のデプロイ](#351-chaos-studio-のデプロイ)
       - [3.5.2 Phase 4 完了確認](#352-phase-4-完了確認)
     - [3.6 Phase 5: SRE Agent ポータル設定](#36-phase-5-sre-agent-ポータル設定)
-      - [3.6.1 Incident Platform の設定（US8 必須）](#361-incident-platform-の設定us8-必須)
-      - [3.6.2 Log Analytics Workspace コネクタの設定（RCA 精度向上）](#362-log-analytics-workspace-コネクタの設定rca-精度向上)
-      - [3.6.3 Knowledge Sources の設定（RCA 精度向上）](#363-knowledge-sources-の設定rca-精度向上)
-      - [3.6.4 カスタム指示の設定（日本語レポート）](#364-カスタム指示の設定日本語レポート)
-      - [3.6.5 Teams コネクタの接続](#365-teams-コネクタの接続)
+      - [3.6.1 Teams コネクタの接続](#361-teams-コネクタの接続)
+      - [3.6.2 Incident Platform の設定（US8 必須）](#362-incident-platform-の設定us8-必須)
+        - [デフォルト Response Plan の追加と Severity 設定（インシデント起票に必須）](#デフォルト-response-plan-の追加と-severity-設定インシデント起票に必須)
+      - [3.6.3 Log Analytics Workspace コネクタの設定（RCA 精度向上）](#363-log-analytics-workspace-コネクタの設定rca-精度向上)
+      - [3.6.4 Knowledge Sources の設定（RCA 精度向上）](#364-knowledge-sources-の設定rca-精度向上)
+        - [設計書ファイルのアップロード](#設計書ファイルのアップロード)
+      - [3.6.5 カスタム指示の設定（日本語レポート）](#365-カスタム指示の設定日本語レポート)
       - [3.6.6 日次ヘルスチェックタスクの登録](#366-日次ヘルスチェックタスクの登録)
       - [3.6.7 動作確認（デモ前日）](#367-動作確認デモ前日)
     - [3.7 Phase 6: 学習データ蓄積](#37-phase-6-学習データ蓄積)
@@ -59,6 +61,14 @@
     - [4.6 シナリオ US6: 動的しきい値アラート比較](#46-シナリオ-us6-動的しきい値アラート比較)
     - [4.7 シナリオ US7: 日次ヘルスチェック Teams 通知](#47-シナリオ-us7-日次ヘルスチェック-teams-通知)
     - [4.8 デモ後の環境復元](#48-デモ後の環境復元)
+      - [ステップ 0: 現状確認](#ステップ-0-現状確認)
+      - [ステップ 1: yes プロセスの停止（スパイク負荷の即時終了）](#ステップ-1-yes-プロセスの停止スパイク負荷の即時終了)
+      - [ステップ 2: VMSS インスタンス数を 2 台に戻す](#ステップ-2-vmss-インスタンス数を-2-台に戻す)
+      - [ステップ 3: 全 VM・VMSS の起動（deallocated の場合）](#ステップ-3-全-vmvmss-の起動deallocated-の場合)
+      - [ステップ 4: Application Gateway の起動（Stopped の場合）](#ステップ-4-application-gateway-の起動stopped-の場合)
+      - [ステップ 5: Spring Boot アプリの確認と再起動](#ステップ-5-spring-boot-アプリの確認と再起動)
+      - [ステップ 6: 復元完了確認](#ステップ-6-復元完了確認)
+      - [復元手順クイックリファレンス（コピペ用）](#復元手順クイックリファレンスコピペ用)
   - [5. 環境の削除](#5-環境の削除)
     - [5.1 SRE Agent RG の削除](#51-sre-agent-rg-の削除)
     - [5.2 rg-library-prod 内の AIOps 追加リソースの削除](#52-rg-library-prod-内の-aiops-追加リソースの削除)
@@ -469,7 +479,45 @@ Azure Portal → `rg-library-prod` → Chaos Studio で以下の実験が登録�
 > **対応タスク**: T020 → T021 → T022  
 > **注意**: SRE Agent ポータルは英語インターフェースのみです
 
-#### 3.6.1 Incident Platform の設定（US8 必須）
+#### 3.6.1 Teams コネクタの接続
+
+Custom Agent の作成時に Teams 通知ツールを割り当てられるよう、最初に Teams コネクタを作成します。
+
+**ステップ 1: コネクタの選択**
+
+1. SRE Agent ポータル → 左サイドバー → **ビルダー** → **Connectors** をクリック
+2. **「+ コネクタ」** → コネクタ一覧から **「Microsoft Teams」** を選択 → **「次へ」**
+
+**ステップ 2: コネクタの設定**
+
+3. 担当チームアカウント（Teams チャンネルへの投稿権限を持つアカウント）で OAuth サインイン → **「次へ」**
+
+**ステップ 3: Configure tools**
+
+4. ツール一覧をスクロールし、以下の2つだけにチェックを入れる:
+
+  | ツール名 | チェック | アクセス許可 | 用途 |
+  |---------|---------|------------|------|
+  | **Post message in a chat or channel** | ✅ | **Allow** | 新規スレッドへの初回通知（必須） |
+  | **Reply with a message in a channel** | ✅ | **Allow** | 同一インシデントの既存スレッドへの更新（推奨） |
+  | その他すべて | ❌ | — | 本手順には不要 |
+
+  > **Allow / Ask の違い**: `Allow` = 人の承認なしに自律実行。`Ask` = 実行前に承認が必要。
+  > 通知処理自体で承認待ちが発生しないよう、上記のツールはすべて **Allow** に設定してください。
+
+> **ツール選択のポイント**:
+> - 添付画面の **Reply with a message in a channel** だけでは、返信先となる親メッセージがない初回通知を送信できません。**Post message in a chat or channel** も必ず有効にしてください。
+> - **Reply with an adaptive card in a channel** は、今回のテキスト通知には不要です。
+> - **Conversation location for where to post** と **Get unified action input metadata** は動的入力を構成するための内部補助操作であり、エージェントへ公開する通知ツールとしては選択しません。
+
+5. **「次へ」** をクリック
+
+**ステップ 4: Review & Create**
+
+6. 設定内容を確認して **「作成」** をクリック
+7. Connectors 一覧に Microsoft Teams が「接続済み」（✅）で表示されることを確認
+
+#### 3.6.2 Incident Platform の設定（US8 必須）
 
 > **⚠️ この手順を省略すると SRE Agent がインシデントを自動起票しません。** US8 デモの前提条件です。
 
@@ -485,22 +533,86 @@ Azure Portal → `rg-library-prod` → Chaos Studio で以下の実験が登録�
 
 > **⚠️ Incident Platform を接続しただけではインシデントは起票されません。** Response Plan を手動で追加し、Severity を「Sev0〜Sev3」に設定する必要があります。
 
-5. **「Response Plans」** タブ（または左サイドバー → **ビルダー** → **Incident Response Plans**）を開く
-6. **「+ Add Response Plan」**（または **「+ 追加」**）ボタンをクリックして新規 Response Plan を作成する
-7. 以下の設定を入力して保存:
+この Response Plan から入力待ち通知を送信するため、先にインシデント対応用 Custom Agent を作成し、その Custom Agent のノードから Incident Trigger を作成します。
+
+> **重要**: **Incident Response Plans** 一覧から作成した既存 Plan の編集画面では、Custom Agent を後から選択・変更できません。Custom Agent との関連付けは、**Agent Canvas 上の Custom Agent ノードから Incident Trigger を作成した時点で暗黙に設定**されます。
+
+**ステップ 1: インシデント対応用 Custom Agent の作成**
+
+5. 左サイドバー → **ビルダー** → **Agent Canvas** を開く
+6. **Create** → **Custom Agent** をクリックする
+7. 以下の基本情報を入力する:
+
+    | 項目 | 設定値 |
+    |------|-------|
+    | Name | `incident-responder-library-prod` |
+    | Handoff Description | `rg-library-prod の Azure Monitor インシデントを調査し、対応案の提示と入力待ち通知を行う` |
+
+  8. Teams で投稿先チャネルを開き、**「チャネルへのリンクを取得」**からチャネルURLをコピーする
+  9. **Instructions** に以下を貼り付け、`<...>` の2箇所を実際の投稿先に置き換える:
+
+    ```text
+    ## 役割
+    Azure Monitor から受信した rg-library-prod のインシデントを調査し、根本原因、影響範囲、推奨アクションを日本語で報告する。
+
+    ## Teams 投稿先
+    - チャネル名: <投稿先のチーム名 / チャネル名>
+    - チャネルURL: <「チャネルへのリンクを取得」で取得したURL>
+    - すべての入力待ち通知は、上記チャネルURLで一意に指定されたチャネルへ投稿する。
+    - チャネルURLが未設定、プレースホルダーのまま、またはアクセス不能な場合は、類似名のチャネルや別チャネルを推測して使用しない。設定エラーをインシデントスレッドへ記録し、処理を停止する。
+
+    ## ユーザー入力待ち時の Teams 通知
+    - 調査を継続するためにユーザーの入力、選択、権限付与、または Azure 操作の承認が必要になった場合は、ユーザーへの質問または承認要求を表示してターンを終了する前に、Microsoft Teams の Post message ツールを必ず 1 回実行し、上記の Teams 投稿先へ送信する。
+    - Teams メッセージの件名は「[要対応] SRE Agent がユーザー入力を待っています」とする。
+    - Teams メッセージには、取得可能な範囲でインシデント ID、タイトル、Severity、影響リソース、判明した原因、ユーザーに求める入力または承認内容、提案操作と想定影響を含める。
+    - Teams 投稿は通知のみを目的とする。承認が必要な Azure 操作は、SRE Agent ポータルで承認されるまで実行しない。
+    - 同一インシデントかつ同一の確認事項は重複投稿しない。内容に重要な更新がある場合は Reply with a message in a channel ツールで既存スレッドを更新する。
+    - Teams 投稿に失敗した場合は失敗理由をインシデントスレッドに記録し、承認を得ずに処理を続行しない。
+    ```
+
+> **投稿先の整合性**: `チャネルURL`には、Section 3.6.1でTeamsコネクタへ設定したチャネルと同じチャネルのURLを指定してください。
+
+10. **Choose tools**（または **Advanced settings** → **Tools** → **Choose tools**）を開く
+11. Microsoft Teams コネクタから以下を選択する:
+  - **Post message in a chat or channel**: 必須（初回通知）
+  - **Reply with a message in a channel**: 推奨（同一インシデントの更新）
+12. **Save** をクリックして Custom Agent を保存する
+13. **Agent Canvas** → **Test playground** で `incident-responder-library-prod` を選択し、以下を送信する:
+
+  ```text
+  [TEST] 実際の Azure 操作は行わず、vmss-backend-prod の再起動についてユーザー承認が必要になったと仮定し、Instructions の「Teams 投稿先」で指定したチャネルに入力待ち通知を投稿してください。
+  ```
+
+14. 指定した Teams チャネルに `[要対応] SRE Agent がユーザー入力を待っています` というテスト通知と `View thread` リンクが表示されることを確認する
+
+**ステップ 2: Custom Agent ノードから Response Plan を作成**
+
+15. 既に **Incident Response Plans** 一覧から `Default` を作成している場合は、対象 Plan を **Turn off** にしてから削除する
+16. 左サイドバー → **ビルダー** → **Agent Canvas** を開き、**Canvas view** に切り替える
+17. `incident-responder-library-prod` ノードの**左側にある丸い + ボタン**をクリックする
+18. **Add incident trigger**（または **Trigger** → **Incident response plan**）を選択する
+19. 以下の設定でウィザードを進める:
 
    | 項目 | 設定値 |
    |------|-------|
-   | 名前 | `Default`（任意） |
+   | Incident response plan name | `Default`（任意） |
    | Severity | **Sev0〜Sev3**（致命的〜中程度の障害をカバー） |
-   | Incident Platform | Azure Monitor（手順 2 で設定したもの） |
+   | Title contains | 空欄（すべての該当アラートを対象） |
+   | Agent autonomy level | **Review**（Azure 変更操作はユーザー承認待ちにする） |
+   | Alert reinvestigation cooldown | **Enable / 3 hours**（既定値） |
 
-8. 保存後、一覧に作成した Response Plan が表示されていることを確認
-9. インシデント画面に戻り、次の CPU スパイク発生時にインシデントが起票されることを確認
+20. **Save response plan** 画面で **Save** をクリックする
+21. Agent Canvas 上で `Default` の Trigger ノードが `incident-responder-library-prod` ノードへ線で接続されていることを確認する
+22. **Table view** → **Incident response plans** タブを開き、`Default` の Custom agent name が `incident-responder-library-prod`、Autonomy が `Review` であることを確認する
+23. インシデント画面に戻り、次の CPU スパイク発生時にインシデントが起票されることを確認する
+
+> **Save response plan 画面について**: Custom Agent の選択欄は表示されず、Autonomy と cooldown だけが表示されます。手順 17〜18 のように Custom Agent ノードから作成していれば、その Agent は既に関連付け済みです。
+
+> **重複実行の防止**: システム作成の `quickstart_handler` など、同じ Severity を処理する Response Plan が既に有効な場合は無効化または削除してください。複数の Plan が同じアラートに一致すると、調査や通知が重複する場合があります。
 
 > **ポイント**: Severity が特定の値（例: Sev1 のみ）に絞られていると、その範囲外のアラートからはインシデントが起票されません。このデモでは Sev0〜Sev3 のアラート（静的しきい値アラート等）をインシデント起票の対象とします。なお、動的しきい値アラートは Sev4 のため、この Response Plan ではインシデント起票されません（情報通知・監視目的）。
 
-#### 3.6.2 Log Analytics Workspace コネクタの設定（RCA 精度向上）
+#### 3.6.3 Log Analytics Workspace コネクタの設定（RCA 精度向上）
 
 > **効果**: Log Analytics ワークスペースを接続することで、SRE Agent がメトリクス・ログを参照し、CPU スパイクの根本原因を「スレッド枯渇」「DB 接続タイムアウト」層までドリルダウンできます。  
 > **注意**: 保存時に SRE Agent の Managed Identity に `Log Analytics Reader` ロールが `rg-library-prod` スコープで自動付与されます。
@@ -533,7 +645,7 @@ Azure Portal → `rg-library-prod` → Chaos Studio で以下の実験が登録�
 7. 内容を確認して **「追加」**（または **「保存」**）をクリック
 8. Connectors 一覧に `law-connector` が接続済み（✅）で表示されることを確認
 
-#### 3.6.3 Knowledge Sources の設定（RCA 精度向上）
+#### 3.6.4 Knowledge Sources の設定（RCA 精度向上）
 
 > **効果**: システムの正常動作・設計意図・API 仕様を SRE Agent が把握することで、RCA の精度と推奨アクションの適切さが向上します。
 
@@ -556,7 +668,7 @@ Azure Portal → `rg-library-prod` → Chaos Studio で以下の実験が登録�
 
 > **注意**: `aiops-deploy-guide.md`・`specs/002-aiops-sre-agent-demo/` 配下のファイルは**アップロード禁止**です。ストレステスト・Chaos Studio・デモ手順が含まれており、SRE Agent がデモシナリオを認識してしまいます。
 
-#### 3.6.4 カスタム指示の設定（日本語レポート）
+#### 3.6.5 カスタム指示の設定（日本語レポート）
 
 > **効果**: SRE Agent の分析・報告・推奨アクションがすべて日本語で出力されます。デモ観客への説明が容易になり、インシデント対応の流れが直感的に伝わります。
 
@@ -585,40 +697,6 @@ Azure Portal → `rg-library-prod` → Chaos Studio で以下の実験が登録�
 
 4. **「保存」** をクリック
 5. チャット欄で `現在の環境の状態を教えてください` と入力し、応答が日本語で返ることを確認
-
-#### 3.6.5 Teams コネクタの接続
-
-**ステップ 1: コネクタの選択**
-
-1. SRE Agent ポータル → 左サイドバー → **ビルダー** → **Connectors** をクリック
-2. **「+ コネクタ」** → コネクタ一覧から **「Microsoft Teams」** を選択 → **「次へ」**
-
-**ステップ 2: コネクタの設定**
-
-3. 担当チームアカウント（Teams チャンネルへの投稿権限を持つアカウント）で OAuth サインイン → **「次へ」**
-
-**ステップ 3: Configure tools**
-
-4. ツール一覧をスクロールし、以下のツールのみチェックを入れる:
-
-   | ツール名 | チェック | アクセス許可 | 用途 |
-   |---------|---------|------------|------|
-   | **Conversation location for where to post** | ✅ | Allow | 投稿先チャンネルの指定 |
-   | **Get unified action input metadata** | ✅ | Allow | 投稿アクションのスキーマ取得（必須） |
-   | **List joined teams** | ✅ | Allow | 投稿先チームの検索 |
-   | **List channels** | ✅ | Allow | 投稿先チャンネルの検索 |
-   | **Post message in a chat or channel** | ✅ | **Allow** | ヘルスチェック結果の投稿（必須） |
-   | その他すべて | ❌ | — | 日次投稿には不要 |
-
-   > **Allow / Ask の違い**: `Allow` = 人の承認なしに自律実行。`Ask` = 実行前に承認が必要。  
-   > 自動投稿タスクで承認待ちが発生しないよう、上記 5 ツールはすべて **Allow** に設定してください。
-
-5. **「次へ」** をクリック
-
-**ステップ 4: Review & Create**
-
-6. 設定内容を確認して **「作成」** をクリック
-7. Connectors 一覧に Microsoft Teams が「接続済み」（✅）で表示されることを確認
 
 #### 3.6.6 日次ヘルスチェックタスクの登録
 
@@ -1020,24 +1098,31 @@ SRE Agent ポータル → **Chat** で以下の質問を順番に試す:
 ```powershell
 $rg = "rg-library-prod"
 
-# DB VM の電源状態
-az vm show -g $rg -n vm-db-primary-prod -d --query "{name:name, power:powerState}" -o table 2>&1
-az vm show -g $rg -n vm-db-replica-prod  -d --query "{name:name, power:powerState}" -o table 2>&1
+# DB VM の電源状態（2 台を名前付きで一覧表示）
+Write-Host "`n=== DB VM ===" -ForegroundColor Cyan
+az vm list -g $rg -d `
+  --query "[?name=='vm-db-primary-prod' || name=='vm-db-replica-prod'].{resourceName:name, powerState:powerState}" `
+  -o table 2>&1
 
 # backend VMSS インスタンス数と電源状態（--expand instanceView が必須）
+Write-Host "`n=== Backend VMSS ===" -ForegroundColor Cyan
 az vmss list-instances -g $rg -n vmss-backend-prod --expand instanceView `
-    --query "[].{id:instanceId, power:instanceView.statuses[?starts_with(code,'PowerState')].displayStatus|[0]}" `
+  --query "[].{vmssName:'vmss-backend-prod', instanceId:instanceId, powerState:instanceView.statuses[?starts_with(code,'PowerState')].displayStatus|[0]}" `
     -o table 2>&1
 
 # frontend VMSS インスタンス数と電源状態（--expand instanceView が必須）
+Write-Host "`n=== Frontend VMSS ===" -ForegroundColor Cyan
 az vmss list-instances -g $rg -n vmss-frontend-prod --expand instanceView `
-    --query "[].{id:instanceId, power:instanceView.statuses[?starts_with(code,'PowerState')].displayStatus|[0]}" `
+  --query "[].{vmssName:'vmss-frontend-prod', instanceId:instanceId, powerState:instanceView.statuses[?starts_with(code,'PowerState')].displayStatus|[0]}" `
     -o table 2>&1
 
 # Application Gateway の状態
+Write-Host "`n=== Application Gateway ===" -ForegroundColor Cyan
 az network application-gateway show -g $rg -n agw-library-prod `
-    --query "{state:operationalState}" -o tsv 2>&1
+  --query "{resourceName:name, currentState:operationalState}" -o table 2>&1
 ```
+
+各表の `resourceName` / `vmssName` で対象を、`powerState` / `currentState` で現在の状態を確認します。停止中の場合、VM・VMSS には `VM deallocated`、Application Gateway には `Stopped` と表示されます。
 
 **期待する正常状態**:
 - DB VM（primary/replica）: `VM running`
