@@ -12,7 +12,7 @@ Follow-up TODOs:
   - 既存の重要技術決定（VM サイズ変更・認証方式・Key Vault 名前・プロバイダー要件）の ADR を docs/adr/ に起票する
 -->
 
-# Book System VM コンスティテューション
+# Library System VM コンスティテューション
 
 ## コア原則
 

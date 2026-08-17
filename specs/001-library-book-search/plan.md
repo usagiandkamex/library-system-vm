@@ -41,7 +41,7 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Book System VM コンスティテューション準拠確認（`.specify/memory/constitution.md` 参照）：
+Library System VM コンスティテューション準拠確認（`.specify/memory/constitution.md` 参照）：
 
 - [x] **原則 I（仕様駆動開発）**: spec.md が存在し、計画フェーズ開始前に内容を確認済み
 - [x] **原則 II（ウォーターフォール）**: 仕様（spec.md）が確定後に計画フェーズへ移行している

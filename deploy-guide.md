@@ -112,8 +112,8 @@ az account show --query '{name:name, subscriptionId:id, tenantId:tenantId}' -o t
 ### 3.1 リポジトリの取得
 
 ```powershell
-git clone https://github.com/<org>/book-system-vm.git
-cd book-system-vm
+git clone https://github.com/<org>/library-system-vm.git
+cd library-system-vm
 ```
 
 ### 3.2 バックエンド（Spring Boot）のビルド

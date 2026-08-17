@@ -28,7 +28,7 @@
 
 ```bash
 git clone <repository-url>
-cd book-system-vm
+cd library-system-vm
 ```
 
 ---
@@ -214,7 +214,7 @@ mvn flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/librarydb \
 ## ディレクトリ構成確認
 
 ```
-book-system-vm/
+library-system-vm/
 ├── .github/                    # GitHub 設定・Copilot 指示
 ├── .specify/                   # Spec Kit 設定
 ├── docs/
