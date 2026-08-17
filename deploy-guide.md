@@ -1,8 +1,8 @@
 # 図書館書籍検索システム — Azure VM デプロイ手順書
 
-**バージョン**: 1.9
+**バージョン**: 1.10
 **対象環境**: Microsoft Azure (Japan East)
-**最終更新**: 2026-06-23
+**最終更新**: 2026-08-17
 **分類**: 社外秘
 
 ---
@@ -714,12 +714,15 @@ az vmss run-command invoke `
 
 ```powershell
 # フロントエンド VMSS 経由でログイン API を確認
-az vmss run-command invoke `
+ az vmss run-command invoke `
   --resource-group rg-library-prod --name vmss-frontend-prod --instance-id 0 `
   --command-id RunShellScript `
   --scripts "curl -sf -X POST http://${BackendLbIp}:8080/api/auth/login -H 'Content-Type: application/json' -d '{\"username\":\"user01\",\"password\":\"Password@123\"}' | python3 -m json.tool" `
   --query "value[0].message" -o tsv
 ```
+
+> **ユーザー・ロールについて（フィーチャー 003）**: バックエンド起動時に Flyway が `V003`〜`V006` を自動適用し、`users.role` 列・`loans`・`reservations` テーブルと初期データが作成されます。
+> 一般ユーザー `user01`〜`user10`（role=USER）に加え、管理者アカウント `admin`（role=ADMIN）が作成されます（初期パスワードは共通 `Password@123`、運用開始前に変更を推奨）。`admin` でログインすると蔵書追加・他ユーザー貸出履歴・予約管理の管理者メニューが表示されます。
 
 ### 10.4 フロントエンド画面確認
 
@@ -1096,4 +1099,5 @@ az vmss run-command invoke `
 | 1.7 | 2026-06-09 | §13.2「削除前の事前クリーンアップ（VMSS ↔ AGW 循環依存の解消）」を新規追加。DCR アソシエーション削除・VMSS から AGW バックエンドプール参照削除の手順を追加し、`ResourceGroupDeletionBlocked` エラーを事前に回避する |
 | 1.8 | 2026-06-11 | §4.7 手動リカバリコマンドを Base64 経由方式に修正（`@"..."@` の引用符破損問題を回避）。§14 トラブルシューティングに PostgreSQL リモート接続拒否・`az vm run-command` 引用符破損問題を追記。`infra/modules/db-vms.bicep` の cloud-init に `listen_addresses='*'` および `pg_hba.conf` バックエンドサブネット設定を追加（恒久対応）。§6.3 KV 証明書インポートの伝播待ち時間を 30 秒 → 60 秒に修正 |
 | 1.9 | 2026-06-23 | §14 トラブルシューティングに「スケールアウト後の新規インスタンスで library-app が起動しない」問題を追記。VMSS システム割り当て MSI への KV Secrets User ロール付与が必要なことを記載。`infra/modules/chaos-studio.bicep` の US1 VM Stop 実験の instances および US3 DB Stop 実験の Shutdown-1.0 capability 登録追加。`infra/deploy-phase3-aiops.ps1` に backendVmssInstanceIds 自動取得ロジックを追加 |
+| 1.10 | 2026-08-17 | フィーチャー 003（ユーザーロール・貸出履歴・予約）対応。アプリケーションに一般/管理者ロール、貸出履歴閲覧、予約機能を追加（フロントは MUI マテリアルデザイン）。DB マイグレーション `V003`〜`V006` を追加（Flyway が起動時自動適用）し、管理者アカウント `admin` をシード。デプロイ手順（インフラ・ビルド・シークレット）に変更なし。§10.3 に管理者アカウントの注記を追加 |
 

@@ -17,7 +17,8 @@ resource sa 'Microsoft.Storage/storageAccounts@2023-01-01' = {
     allowBlobPublicAccess: false
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
-    publicNetworkAccess: 'Enabled'
+    // プライベートエンドポイント経由でアクセスするため公開アクセスを無効化（Azure Policy とも一致）
+    publicNetworkAccess: 'Disabled'
   }
 }
 

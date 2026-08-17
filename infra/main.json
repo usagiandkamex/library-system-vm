@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "14878307255582256333"
+      "templateHash": "13865890702828604778"
     }
   },
   "parameters": {
@@ -127,7 +127,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "7222402870486331045"
+              "templateHash": "5953058207200419938"
             }
           },
           "parameters": {
@@ -183,6 +183,7 @@
                 "enableRbacAuthorization": true,
                 "enableSoftDelete": true,
                 "softDeleteRetentionInDays": 90,
+                "publicNetworkAccess": "Disabled",
                 "networkAcls": {
                   "bypass": "AzureServices",
                   "defaultAction": "Deny",
@@ -277,7 +278,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "2796237368368166835"
+              "templateHash": "10393880512027553389"
             }
           },
           "parameters": {
@@ -400,11 +401,24 @@
             },
             {
               "condition": "[parameters('deployDcr')]",
+              "type": "Microsoft.Insights/dataCollectionEndpoints",
+              "apiVersion": "2022-06-01",
+              "name": "[format('dce-library-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "networkAcls": {
+                  "publicNetworkAccess": "Enabled"
+                }
+              }
+            },
+            {
+              "condition": "[parameters('deployDcr')]",
               "type": "Microsoft.Insights/dataCollectionRules",
               "apiVersion": "2022-06-01",
               "name": "[format('dcr-library-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "properties": {
+                "dataCollectionEndpointId": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-{0}', parameters('env'))), null())]",
                 "dataSources": {
                   "performanceCounters": [
                     {
@@ -460,6 +474,7 @@
               },
               "dependsOn": [
                 "[resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-{0}', parameters('env')))]",
                 "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
               ]
             }
@@ -484,6 +499,10 @@
             "dcrId": {
               "type": "string",
               "value": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionRules', format('dcr-library-{0}', parameters('env'))), '')]"
+            },
+            "dceId": {
+              "type": "string",
+              "value": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-{0}', parameters('env'))), '')]"
             }
           }
         }
@@ -979,7 +998,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "14357118059130503582"
+              "templateHash": "3328047296406385817"
             }
           },
           "parameters": {
@@ -1253,6 +1272,16 @@
                         "id": "[resourceId('Microsoft.Network/routeTables', format('rt-spoke-{0}', parameters('env')))]"
                       }
                     }
+                  },
+                  {
+                    "name": "snet-privatelink",
+                    "properties": {
+                      "addressPrefix": "10.1.4.0/24",
+                      "networkSecurityGroup": {
+                        "id": "[resourceId('Microsoft.Network/networkSecurityGroups', format('nsg-backend-{0}', parameters('env')))]"
+                      },
+                      "privateEndpointNetworkPolicies": "Disabled"
+                    }
                   }
                 ]
               },
@@ -1301,6 +1330,10 @@
             "dbSubnetId": {
               "type": "string",
               "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-spoke-{0}', parameters('env')), 'snet-db')]"
+            },
+            "privateLinkSubnetId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/virtualNetworks/subnets', format('vnet-spoke-{0}', parameters('env')), 'snet-privatelink')]"
             }
           }
         }
@@ -1401,7 +1434,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "18069828451757686577"
+              "templateHash": "13993923710423813654"
             }
           },
           "parameters": {
@@ -1435,7 +1468,7 @@
                 "allowBlobPublicAccess": false,
                 "minimumTlsVersion": "TLS1_2",
                 "supportsHttpsTrafficOnly": true,
-                "publicNetworkAccess": "Enabled"
+                "publicNetworkAccess": "Disabled"
               }
             },
             {
@@ -1488,6 +1521,219 @@
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
+      "name": "private-endpoints",
+      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "env": {
+            "value": "[parameters('env')]"
+          },
+          "spokeVnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.spokeVnetId.value]"
+          },
+          "privateLinkSubnetId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.privateLinkSubnetId.value]"
+          },
+          "keyVaultId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultId.value]"
+          },
+          "storageAccountId": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountId.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.44.1.10279",
+              "templateHash": "13243395722638333801"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string",
+              "metadata": {
+                "description": "デプロイ先リージョン"
+              }
+            },
+            "env": {
+              "type": "string",
+              "metadata": {
+                "description": "環境識別子"
+              }
+            },
+            "spokeVnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "スポーク VNet のリソース ID（プライベート DNS ゾーンのリンク用）"
+              }
+            },
+            "privateLinkSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "プライベートエンドポイントを配置するサブネットのリソース ID"
+              }
+            },
+            "keyVaultId": {
+              "type": "string",
+              "metadata": {
+                "description": "対象 Key Vault のリソース ID"
+              }
+            },
+            "storageAccountId": {
+              "type": "string",
+              "metadata": {
+                "description": "対象ストレージアカウントのリソース ID"
+              }
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2020-06-01",
+              "name": "privatelink.vaultcore.azure.net",
+              "location": "global"
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2020-06-01",
+              "name": "[format('privatelink.blob.{0}', environment().suffixes.storage)]",
+              "location": "global"
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2020-06-01",
+              "name": "[format('{0}/{1}', 'privatelink.vaultcore.azure.net', format('link-spoke-{0}', parameters('env')))]",
+              "location": "global",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[parameters('spokeVnetId')]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.vaultcore.azure.net')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2020-06-01",
+              "name": "[format('{0}/{1}', format('privatelink.blob.{0}', environment().suffixes.storage), format('link-spoke-{0}', parameters('env')))]",
+              "location": "global",
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": {
+                  "id": "[parameters('spokeVnetId')]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2023-11-01",
+              "name": "[format('pe-kv-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "subnet": {
+                  "id": "[parameters('privateLinkSubnetId')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "[format('pe-kv-{0}', parameters('env'))]",
+                    "properties": {
+                      "privateLinkServiceId": "[parameters('keyVaultId')]",
+                      "groupIds": [
+                        "vault"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('{0}/{1}', format('pe-kv-{0}', parameters('env')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "vaultcore",
+                    "properties": {
+                      "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.vaultcore.azure.net')]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', 'privatelink.vaultcore.azure.net')]",
+                "[resourceId('Microsoft.Network/privateEndpoints', format('pe-kv-{0}', parameters('env')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2023-11-01",
+              "name": "[format('pe-blob-{0}', parameters('env'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "subnet": {
+                  "id": "[parameters('privateLinkSubnetId')]"
+                },
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "[format('pe-blob-{0}', parameters('env'))]",
+                    "properties": {
+                      "privateLinkServiceId": "[parameters('storageAccountId')]",
+                      "groupIds": [
+                        "blob"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2023-11-01",
+              "name": "[format('{0}/{1}', format('pe-blob-{0}', parameters('env')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "blob",
+                    "properties": {
+                      "privateDnsZoneId": "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.blob.{0}', environment().suffixes.storage))]",
+                "[resourceId('Microsoft.Network/privateEndpoints', format('pe-blob-{0}', parameters('env')))]"
+              ]
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
       "name": "backend-vmss",
       "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
       "properties": {
@@ -1526,7 +1772,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "4722409241540929123"
+              "templateHash": "1002490153768161751"
             }
           },
           "parameters": {
@@ -1580,7 +1826,7 @@
             }
           },
           "variables": {
-            "$fxv#0": "#cloud-config\r\n# バックエンド VM 初期設定: JRE 21 + Spring Boot JAR 自動起動\r\n# STORAGE_ACCOUNT_NAME / KV_URI / DB_PRIMARY_IP は Bicep 内で置換される\r\n# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得\r\n\r\npackages:\r\n  - curl\r\n  - python3\r\n\r\nruncmd:\r\n  # libssl1.1 インストール（ChaosLinuxAgent の依存ライブラリ）\r\n  # Ubuntu 22.04 には libssl3 しか含まれないため、旧バージョンを手動インストール\r\n  - |\r\n    if dpkg -l libssl1.1 2>/dev/null | grep -q '^ii'; then\r\n      echo \"[cloud-init] libssl1.1 already installed\"\r\n    else\r\n      wget -q http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb \\\r\n        -O /tmp/libssl1.1.deb \\\r\n        && dpkg -i /tmp/libssl1.1.deb \\\r\n        && rm -f /tmp/libssl1.1.deb \\\r\n        && ldconfig \\\r\n        && echo \"[cloud-init] libssl1.1 installed\" \\\r\n        || echo \"[cloud-init] libssl1.1 install failed (non-fatal)\"\r\n    fi\r\n\r\n  # Microsoft OpenJDK 21 インストール（apt ロック解除待ち後）\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y ca-certificates gnupg 2>/dev/null; then\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n  - curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg\r\n  - echo \"deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main\" > /etc/apt/sources.list.d/microsoft.list\r\n  - apt-get update -y\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y msopenjdk-21 2>/dev/null; then\r\n        echo \"[cloud-init] msopenjdk-21 installed\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n\r\n  # アプリケーションディレクトリ作成\r\n  - mkdir -p /opt/library-app\r\n  - mkdir -p /etc/library-app\r\n\r\n  # systemd サービス登録\r\n  - |\r\n    cat > /etc/systemd/system/library-app.service <<'EOF'\r\n    [Unit]\r\n    Description=Library Book Search Backend\r\n    After=network.target\r\n\r\n    [Service]\r\n    Type=simple\r\n    User=azureuser\r\n    WorkingDirectory=/opt/library-app\r\n    ExecStart=/usr/bin/java -javaagent:/opt/library-app/applicationinsights-agent.jar -jar /opt/library-app/library.jar\r\n    EnvironmentFile=/etc/library-app/env\r\n    Restart=always\r\n    RestartSec=10\r\n\r\n    [Install]\r\n    WantedBy=multi-user.target\r\n    EOF\r\n  - touch /etc/library-app/env\r\n  - chmod 600 /etc/library-app/env\r\n  - systemctl daemon-reload\r\n  - systemctl enable library-app\r\n\r\n  # Key Vault からシークレットを取得して /etc/library-app/env を設定\r\n  # KV_URI / DB_PRIMARY_IP は Bicep 内で置換される（末尾スラッシュあり URI）\r\n  # RBAC 伝播待ちのため最大 15 分間リトライ\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      KV_TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -z \"$KV_TOKEN\" ]; then\r\n        echo \"[cloud-init] Retry $i: waiting for KV token...\"\r\n        sleep 30\r\n        continue\r\n      fi\r\n      KV_BASE=\"KV_URI\"\r\n      KV_BASE=\"${KV_BASE%/}\"\r\n      DB_PASS=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/db-admin-password?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      JWT_KEY=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/jwt-signing-key?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      if [ -n \"$DB_PASS\" ] && [ -n \"$JWT_KEY\" ]; then\r\n        printf '%s\\n' \\\r\n          \"DB_URL=jdbc:postgresql://DB_PRIMARY_IP:5432/librarydb\" \\\r\n          \"DB_USERNAME=libraryuser\" \\\r\n          \"DB_PASSWORD=${DB_PASS}\" \\\r\n          \"JWT_SIGNING_KEY=${JWT_KEY}\" \\\r\n          \"AZURE_KEYVAULT_ENDPOINT=${KV_BASE}\" \\\r\n          \"APPLICATIONINSIGHTS_CONNECTION_STRING=APP_INSIGHTS_CONNECTION_STRING\" \\\r\n          \"SERVER_PORT=8080\" \\\r\n          > /etc/library-app/env\r\n        chmod 600 /etc/library-app/env\r\n        echo \"[cloud-init] env file configured\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for KV secrets...\"\r\n      sleep 30\r\n    done\r\n\r\n  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード\r\n  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -n \"$TOKEN\" ]; then\r\n        if curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/library.jar\" \\\r\n          -o /opt/library-app/library.jar && \\\r\n         curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/applicationinsights-agent.jar\" \\\r\n          -o /opt/library-app/applicationinsights-agent.jar; then\r\n          echo \"[cloud-init] JAR downloaded successfully\"\r\n          chown azureuser:azureuser /opt/library-app/library.jar /opt/library-app/applicationinsights-agent.jar\r\n          break\r\n        fi\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for managed identity or artifact...\"\r\n      sleep 30\r\n    done\r\n  - systemctl start library-app\r\n"
+            "$fxv#0": "#cloud-config\r\n# バックエンド VM 初期設定: JRE 21 + Spring Boot JAR 自動起動\r\n# STORAGE_ACCOUNT_NAME / KV_URI / DB_PRIMARY_IP は Bicep 内で置換される\r\n# Azure CLI 不使用: IMDS エンドポイントで managed identity トークンを直接取得\r\n\r\npackages:\r\n  - curl\r\n  - python3\r\n\r\nruncmd:\r\n  # libssl1.1 インストール（ChaosLinuxAgent の依存ライブラリ）\r\n  # Ubuntu 22.04 には libssl3 しか含まれないため、旧バージョンを手動インストール\r\n  - |\r\n    if dpkg -l libssl1.1 2>/dev/null | grep -q '^ii'; then\r\n      echo \"[cloud-init] libssl1.1 already installed\"\r\n    else\r\n      wget -q http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb \\\r\n        -O /tmp/libssl1.1.deb \\\r\n        && dpkg -i /tmp/libssl1.1.deb \\\r\n        && rm -f /tmp/libssl1.1.deb \\\r\n        && ldconfig \\\r\n        && echo \"[cloud-init] libssl1.1 installed\" \\\r\n        || echo \"[cloud-init] libssl1.1 install failed (non-fatal)\"\r\n    fi\r\n\r\n  # Microsoft OpenJDK 21 インストール（apt ロック解除待ち後）\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y ca-certificates gnupg 2>/dev/null; then\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n  - curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg\r\n  - echo \"deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main\" > /etc/apt/sources.list.d/microsoft.list\r\n  - apt-get update -y\r\n  - |\r\n    for i in $(seq 1 10); do\r\n      if apt-get install -y msopenjdk-21 2>/dev/null; then\r\n        echo \"[cloud-init] msopenjdk-21 installed\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] apt lock busy, waiting... attempt $i\"\r\n      sleep 30\r\n    done\r\n\r\n  # アプリケーションディレクトリ作成\r\n  - mkdir -p /opt/library-app\r\n  - mkdir -p /etc/library-app\r\n\r\n  # systemd サービス登録\r\n  - |\r\n    cat > /etc/systemd/system/library-app.service <<'EOF'\r\n    [Unit]\r\n    Description=Library Book Search Backend\r\n    After=network.target\r\n\r\n    [Service]\r\n    Type=simple\r\n    User=azureuser\r\n    WorkingDirectory=/opt/library-app\r\n    ExecStart=/usr/bin/java -javaagent:/opt/library-app/applicationinsights-agent.jar -jar /opt/library-app/library.jar\r\n    EnvironmentFile=/etc/library-app/env\r\n    Restart=always\r\n    RestartSec=10\r\n\r\n    [Install]\r\n    WantedBy=multi-user.target\r\n    EOF\r\n  - touch /etc/library-app/env\r\n  - chmod 600 /etc/library-app/env\r\n  - systemctl daemon-reload\r\n  - systemctl enable library-app\r\n\r\n  # Key Vault からシークレットを取得して /etc/library-app/env を設定\r\n  # KV_URI / DB_PRIMARY_IP は Bicep 内で置換される（末尾スラッシュあり URI）\r\n  # RBAC 伝播待ちのため最大 15 分間リトライ\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      KV_TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -z \"$KV_TOKEN\" ]; then\r\n        echo \"[cloud-init] Retry $i: waiting for KV token...\"\r\n        sleep 30\r\n        continue\r\n      fi\r\n      KV_BASE=\"KV_URI\"\r\n      KV_BASE=\"${KV_BASE%/}\"\r\n      DB_PASS=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/db-admin-password?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      JWT_KEY=$(curl -sf \\\r\n        -H \"Authorization: Bearer $KV_TOKEN\" \\\r\n        \"${KV_BASE}/secrets/jwt-signing-key?api-version=7.4\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('value',''))\" 2>/dev/null)\r\n      if [ -n \"$DB_PASS\" ] && [ -n \"$JWT_KEY\" ]; then\r\n        printf '%s\\n' \\\r\n          \"DB_URL=jdbc:postgresql://DB_PRIMARY_IP:5432/librarydb\" \\\r\n          \"DB_USERNAME=libraryuser\" \\\r\n          \"DB_PASSWORD=${DB_PASS}\" \\\r\n          \"JWT_SIGNING_KEY=${JWT_KEY}\" \\\r\n          \"AZURE_KEYVAULT_ENDPOINT=${KV_BASE}\" \\\r\n          \"APPLICATIONINSIGHTS_CONNECTION_STRING=APP_INSIGHTS_CONNECTION_STRING\" \\\r\n          \"SERVER_PORT=8080\" \\\r\n          > /etc/library-app/env\r\n        chmod 600 /etc/library-app/env\r\n        echo \"[cloud-init] env file configured\"\r\n        break\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for KV secrets...\"\r\n      sleep 30\r\n    done\r\n\r\n  # IMDS でマネージド ID トークンを取得し、curl でストレージから直接ダウンロード\r\n  # Azure CLI 不要のため高速かつ確実（最大 15 分間リトライ）\r\n  - |\r\n    for i in $(seq 1 30); do\r\n      TOKEN=$(curl -sf \\\r\n        -H \"Metadata: true\" \\\r\n        \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F\" \\\r\n        | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('access_token',''))\" 2>/dev/null)\r\n      if [ -n \"$TOKEN\" ]; then\r\n        if curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/library.jar\" \\\r\n          -o /opt/library-app/library.jar && \\\r\n         curl -sf \\\r\n          -H \"Authorization: Bearer $TOKEN\" \\\r\n          -H \"x-ms-version: 2020-04-08\" \\\r\n          \"https://STORAGE_ACCOUNT_NAME.blob.core.windows.net/backend-artifacts/applicationinsights-agent.jar\" \\\r\n          -o /opt/library-app/applicationinsights-agent.jar; then\r\n          echo \"[cloud-init] JAR downloaded successfully\"\r\n          chown azureuser:azureuser /opt/library-app/library.jar /opt/library-app/applicationinsights-agent.jar\r\n          break\r\n        fi\r\n      fi\r\n      echo \"[cloud-init] Retry $i: waiting for managed identity or artifact...\"\r\n      sleep 30\r\n    done\r\n  - systemctl start library-app\r\n\r\n  # -----------------------------------------------------------------------\r\n  # AMA 1.42.0 バグ対策: \\Memory\\Available MBytes の telegraf conf が自動生成されない\r\n  # VMSS スケールアウト時の新インスタンスにも対応するため systemd service で自動修正\r\n  # -----------------------------------------------------------------------\r\n  - |\r\n    cat > /usr/local/bin/fix-ama-memory-conf.sh << 'SCRIPT'\r\n#!/bin/bash\r\n# AMA 1.42.0 バグ対策:\r\n#   1) \\Memory\\Available MBytes の telegraf.d conf が未生成\r\n#   2) telegraf.conf の namepass に mem_total/mem_mdsd_la_perf が未追加\r\n# AMA インストール後に両ファイルを修正して telegraf を再起動する\r\nDCR_ID=\"dcr-621680b5a6844ca4847b0e21033786d1\"\r\nfor i in $(seq 1 60); do\r\n  TELEGRAF_D=$(ls -d /var/lib/waagent/Microsoft.Azure.Monitor.AzureMonitorLinuxAgent-*/config/telegraf_configs/telegraf.d/ 2>/dev/null | head -1)\r\n  [ -n \"$TELEGRAF_D\" ] && break\r\n  echo \"[fix-ama-memory] ($i/60) AMA not ready, waiting 30s...\"\r\n  sleep 30\r\ndone\r\nif [ -z \"$TELEGRAF_D\" ]; then\r\n  echo \"[fix-ama-memory] ERROR: AMA telegraf.d not found after 30 minutes\"\r\n  exit 1\r\nfi\r\nTELEGRAF_CONF=\"${TELEGRAF_D%telegraf.d/}telegraf.conf\"\r\n# 1. memory-dcr conf の作成（idempotent）\r\nCONF_FILE=\"${TELEGRAF_D}/memory-dcr-${DCR_ID}.conf\"\r\nif ! [ -s \"$CONF_FILE\" ]; then\r\n  echo 'W1tpbnB1dHMubWVtXV0KICBmaWVsZHBhc3MgPSBbImF2YWlsYWJsZSJdCiAgaW50ZXJ2YWwgPSAiMzBzIgoKICBbaW5wdXRzLm1lbS50YWdzXQogICAgY29uZmlndXJhdGlvbklkPSJkY3ItNjIxNjgwYjVhNjg0NGNhNDg0N2IwZTIxMDMzNzg2ZDEiCgpbW3Byb2Nlc3NvcnMucmVuYW1lXV0KICBuYW1lcGFzcyA9IFsibWVtIl0KCiAgW1twcm9jZXNzb3JzLnJlbmFtZS5yZXBsYWNlXV0KICAgIG1lYXN1cmVtZW50ID0gIm1lbSIKICAgIGRlc3QgPSAiQXp1cmUuVk0uTGludXguR3Vlc3RNZXRyaWNzIgoKICBbW3Byb2Nlc3NvcnMucmVuYW1lLnJlcGxhY2VdXQogICAgZmllbGQgPSAiYXZhaWxhYmxlIgogICAgZGVzdCA9ICJtZW0vYXZhaWxhYmxlIgoKW1twcm9jZXNzb3JzLnJlbmFtZV1dCiAgbmFtZXBhc3MgPSBbIm1lbV9tZHNkX2xhX3BlcmYiXQoKICBbW3Byb2Nlc3NvcnMucmVuYW1lLnJlcGxhY2VdXQogICAgZmllbGQgPSAiYXZhaWxhYmxlIgogICAgZGVzdCA9ICJBdmFpbGFibGUgTUJ5dGVzIgoKW1thZ2dyZWdhdG9ycy5iYXNpY3N0YXRzXV0KICBuYW1lcGFzcyA9IFsibWVtX21kc2RfbGFfcGVyZiJdCiAgcGVyaW9kID0gIjYwcyIKICBkcm9wX29yaWdpbmFsID0gdHJ1ZQogIGZpZWxkcGFzcyA9IFsiQXZhaWxhYmxlIE1CeXRlcyJdCiAgc3RhdHMgPSBbIm1lYW4iLCAibWF4IiwgIm1pbiIsICJzdW0iLCAiY291bnQiXQ==' | base64 -d > \"$CONF_FILE\"\r\n  echo \"[fix-ama-memory] conf created: $CONF_FILE\"\r\nelse\r\n  echo \"[fix-ama-memory] conf already exists, skip\"\r\nfi\r\n# 2. telegraf.conf の namepass に mem_total と mem_mdsd_la_perf を追加（idempotent）\r\nif [ -f \"$TELEGRAF_CONF\" ] && ! grep -q '\"mem_total\"' \"$TELEGRAF_CONF\"; then\r\n  sed -i 's/\"cpu_mdsd_la_perf\"\\]/\"cpu_mdsd_la_perf\", \"mem_total\", \"mem_mdsd_la_perf\"]/' \"$TELEGRAF_CONF\"\r\n  echo \"[fix-ama-memory] telegraf.conf namepass updated\"\r\nelse\r\n  echo \"[fix-ama-memory] telegraf.conf namepass already has mem entries or file not found, skip\"\r\nfi\r\n# 3. telegraf を再起動して新 conf を読み込む\r\npkill telegraf 2>/dev/null || true\r\nsleep 5\r\nsystemctl restart azuremonitoragent\r\necho \"[fix-ama-memory] AMA restarted\"\r\nSCRIPT\r\n    chmod +x /usr/local/bin/fix-ama-memory-conf.sh\r\n  - |\r\n    cat > /etc/systemd/system/fix-ama-memory.service << 'EOF'\r\n    [Unit]\r\n    Description=Fix AMA 1.42.0 missing memory telegraf conf (bug workaround)\r\n    After=multi-user.target\r\n\r\n    [Service]\r\n    Type=oneshot\r\n    ExecStart=/usr/local/bin/fix-ama-memory-conf.sh\r\n    RemainAfterExit=yes\r\n    StandardOutput=journal\r\n    StandardError=journal\r\n\r\n    [Install]\r\n    WantedBy=multi-user.target\r\n    EOF\r\n  - systemctl daemon-reload\r\n  - systemctl enable fix-ama-memory.service\r\n  - systemctl start --no-block fix-ama-memory.service\r\n\r\n  # -----------------------------------------------------------------------\r\n  # AMA 1.42.0 Perf データ代替収集: DCE Logs Ingestion API 経由で LAW Perf_CL に送信\r\n  # AMA の CounterSet/ODS パイプラインが動作しないため、Python スクリプトで直接送信\r\n  # 送信先: LAW Perf_CL カスタムテーブル (Perf テーブルと同スキーマ)\r\n  # 認証: VMSS System-Assigned Managed Identity (Monitoring Metrics Publisher)\r\n  # -----------------------------------------------------------------------\r\n  - |\r\n    echo IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiIKTEFXIFBlcmZfQ0wgdGFibGUgZGlyZWN0IGluZ2VzdGlvbiB2aWEgRENFIExvZ3MgSW5nZXN0aW9uIEFQSSArIE1TSQoiIiIKaW1wb3J0IGpzb24sIHRpbWUsIHVybGxpYi5yZXF1ZXN0LCBvcywgc29ja2V0CgpEQ0VfRU5EUE9JTlQgPSAiaHR0cHM6Ly9kY2UtbGlicmFyeS1wcm9kLWNteWsuamFwYW5lYXN0LTEuaW5nZXN0Lm1vbml0b3IuYXp1cmUuY29tIgpEQ1JfSUQgPSAiZGNyLWJkNDg4ZTI2ZGQwYTQxYmNiZGMwYzgzZGM5ZjIzNmZhIgpTVFJFQU0gPSAiQ3VzdG9tLVBlcmZfQ0wiCkFQSV9WRVJTSU9OID0gIjIwMjMtMDEtMDEiCgpkZWYgZ2V0X21zaV90b2tlbigpOgogICAgdXJsID0gImh0dHA6Ly8xNjkuMjU0LjE2OS4yNTQvbWV0YWRhdGEvaWRlbnRpdHkvb2F1dGgyL3Rva2VuP2FwaS12ZXJzaW9uPTIwMTgtMDItMDEmcmVzb3VyY2U9aHR0cHMlM0ElMkYlMkZtb25pdG9yLmF6dXJlLmNvbSUyRiIKICAgIHJlcSA9IHVybGxpYi5yZXF1ZXN0LlJlcXVlc3QodXJsLCBoZWFkZXJzPXsiTWV0YWRhdGEiOiAidHJ1ZSJ9KQogICAgd2l0aCB1cmxsaWIucmVxdWVzdC51cmxvcGVuKHJlcSwgdGltZW91dD01KSBhcyByOgogICAgICAgIHJldHVybiBqc29uLmxvYWRzKHIucmVhZCgpKVsiYWNjZXNzX3Rva2VuIl0KCmRlZiBnZXRfY3B1X3BlcmNlbnQoKToKICAgIHRyeToKICAgICAgICB3aXRoIG9wZW4oIi9wcm9jL3N0YXQiKSBhcyBmOgogICAgICAgICAgICB2MSA9IFtpbnQoeCkgZm9yIHggaW4gZi5yZWFkbGluZSgpLnNwbGl0KClbMTpdXQogICAgICAgIHRpbWUuc2xlZXAoMSkKICAgICAgICB3aXRoIG9wZW4oIi9wcm9jL3N0YXQiKSBhcyBmOgogICAgICAgICAgICB2MiA9IFtpbnQoeCkgZm9yIHggaW4gZi5yZWFkbGluZSgpLnNwbGl0KClbMTpdXQogICAgICAgIGQgPSBbdjJbaV0tdjFbaV0gZm9yIGkgaW4gcmFuZ2UobGVuKHYxKSldCiAgICAgICAgdG90YWwgPSBzdW0oZCkKICAgICAgICBpZGxlID0gZFszXSBpZiBsZW4oZCk+MyBlbHNlIDAKICAgICAgICByZXR1cm4gcm91bmQoKHRvdGFsLWlkbGUpL3RvdGFsKjEwMCwgMikgaWYgdG90YWw+MCBlbHNlIDAuMAogICAgZXhjZXB0OgogICAgICAgIHJldHVybiAwLjAKCmRlZiBnZXRfbWVtX2F2YWlsYWJsZV9tYigpOgogICAgdHJ5OgogICAgICAgIHdpdGggb3BlbigiL3Byb2MvbWVtaW5mbyIpIGFzIGY6CiAgICAgICAgICAgIGZvciBsaW5lIGluIGY6CiAgICAgICAgICAgICAgICBpZiBsaW5lLnN0YXJ0c3dpdGgoIk1lbUF2YWlsYWJsZToiKToKICAgICAgICAgICAgICAgICAgICByZXR1cm4gcm91bmQoaW50KGxpbmUuc3BsaXQoKVsxXSkvMTAyNCwgMikKICAgIGV4Y2VwdDoKICAgICAgICBwYXNzCiAgICByZXR1cm4gMC4wCgpkZWYgZ2V0X2Rpc2tfZnJlZV9wY3QocGF0aD0iLyIpOgogICAgdHJ5OgogICAgICAgIHN0ID0gb3Muc3RhdHZmcyhwYXRoKQogICAgICAgIHRvdGFsID0gc3QuZl9ibG9ja3MgKiBzdC5mX2Zyc2l6ZQogICAgICAgIGF2YWlsID0gc3QuZl9iYXZhaWwgKiBzdC5mX2Zyc2l6ZQogICAgICAgIHJldHVybiByb3VuZChhdmFpbC90b3RhbCoxMDAsIDIpIGlmIHRvdGFsPjAgZWxzZSAwLjAKICAgIGV4Y2VwdDoKICAgICAgICByZXR1cm4gMC4wCgpkZWYgc2VuZF9wZXJmX2RhdGEodG9rZW4sIHJlY29yZHMpOgogICAgdXJsID0gZiJ7RENFX0VORFBPSU5UfS9kYXRhQ29sbGVjdGlvblJ1bGVzL3tEQ1JfSUR9L3N0cmVhbXMve1NUUkVBTX0/YXBpLXZlcnNpb249e0FQSV9WRVJTSU9OfSIKICAgIGJvZHkgPSBqc29uLmR1bXBzKHJlY29yZHMpLmVuY29kZSgidXRmLTgiKQogICAgcmVxID0gdXJsbGliLnJlcXVlc3QuUmVxdWVzdCh1cmwsIGRhdGE9Ym9keSwgbWV0aG9kPSJQT1NUIiwgaGVhZGVycz17CiAgICAgICAgIkF1dGhvcml6YXRpb24iOiBmIkJlYXJlciB7dG9rZW59IiwKICAgICAgICAiQ29udGVudC1UeXBlIjogImFwcGxpY2F0aW9uL2pzb24iCiAgICB9KQogICAgd2l0aCB1cmxsaWIucmVxdWVzdC51cmxvcGVuKHJlcSwgdGltZW91dD0zMCkgYXMgcjoKICAgICAgICByZXR1cm4gci5zdGF0dXMKCmRlZiBtYWluKCk6CiAgICBob3N0bmFtZSA9IHNvY2tldC5nZXRob3N0bmFtZSgpCiAgICBub3cgPSB0aW1lLnN0cmZ0aW1lKCIlWS0lbS0lZFQlSDolTTolUy4wMDBaIiwgdGltZS5nbXRpbWUoKSkKICAgIGNwdSA9IGdldF9jcHVfcGVyY2VudCgpCiAgICBtZW0gPSBnZXRfbWVtX2F2YWlsYWJsZV9tYigpCiAgICBkaXNrID0gZ2V0X2Rpc2tfZnJlZV9wY3QoIi8iKQogICAgcmVjb3JkcyA9IFsKICAgICAgICB7IlRpbWVHZW5lcmF0ZWQiOiBub3csICJDb21wdXRlciI6IGhvc3RuYW1lLCAiT2JqZWN0TmFtZSI6ICJQcm9jZXNzb3IiLCAiQ291bnRlck5hbWUiOiAiJSBQcm9jZXNzb3IgVGltZSIsICJJbnN0YW5jZU5hbWUiOiAiX1RvdGFsIiwgIkNvdW50ZXJWYWx1ZSI6IGNwdX0sCiAgICAgICAgeyJUaW1lR2VuZXJhdGVkIjogbm93LCAiQ29tcHV0ZXIiOiBob3N0bmFtZSwgIk9iamVjdE5hbWUiOiAiTWVtb3J5IiwgIkNvdW50ZXJOYW1lIjogIkF2YWlsYWJsZSBNQnl0ZXMiLCAiSW5zdGFuY2VOYW1lIjogIiIsICJDb3VudGVyVmFsdWUiOiBtZW19LAogICAgICAgIHsiVGltZUdlbmVyYXRlZCI6IG5vdywgIkNvbXB1dGVyIjogaG9zdG5hbWUsICJPYmplY3ROYW1lIjogIkxvZ2ljYWxEaXNrIiwgIkNvdW50ZXJOYW1lIjogIiUgRnJlZSBTcGFjZSIsICJJbnN0YW5jZU5hbWUiOiAiX1RvdGFsIiwgIkNvdW50ZXJWYWx1ZSI6IGRpc2t9CiAgICBdCiAgICB0b2tlbiA9IGdldF9tc2lfdG9rZW4oKQogICAgc3RhdHVzID0gc2VuZF9wZXJmX2RhdGEodG9rZW4sIHJlY29yZHMpCiAgICBpbXBvcnQgc3lzCiAgICBwcmludChmIlNlbnQge2xlbihyZWNvcmRzKX0gcmVjb3JkcyBIVFRQIHtzdGF0dXN9OiBDUFU9e2NwdX0lIE1lbT17bWVtfU1CIERpc2s9e2Rpc2t9JSIsIGZpbGU9c3lzLnN0ZGVycikKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICBtYWluKCk= | base64 -d > /usr/local/bin/send-perf-to-law.py\r\n    chmod +x /usr/local/bin/send-perf-to-law.py\r\n  - |\r\n    cat > /etc/systemd/system/send-perf.service << 'EOF'\r\n    [Unit]\r\n    Description=Send perf metrics to LAW Perf_CL via DCE Logs Ingestion API\r\n    After=network-online.target\r\n\r\n    [Service]\r\n    Type=oneshot\r\n    ExecStart=/usr/bin/python3 /usr/local/bin/send-perf-to-law.py\r\n    StandardError=journal\r\n    EOF\r\n  - |\r\n    cat > /etc/systemd/system/send-perf.timer << 'EOF'\r\n    [Unit]\r\n    Description=Send perf metrics to LAW every 60 seconds\r\n\r\n    [Timer]\r\n    OnBootSec=120\r\n    OnUnitActiveSec=60\r\n    AccuracySec=5\r\n\r\n    [Install]\r\n    WantedBy=timers.target\r\n    EOF\r\n  - systemctl daemon-reload\r\n  - systemctl enable --now send-perf.timer\r\n\r\n"
           },
           "resources": [
             {
@@ -1817,6 +2063,7 @@
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms')]",
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'private-endpoints')]",
         "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
@@ -2220,6 +2467,7 @@
       },
       "dependsOn": [
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'private-endpoints')]",
         "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
         "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"

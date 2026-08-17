@@ -33,6 +33,8 @@ public class SecurityConfig {
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((req, res, e) ->
                     res.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized"))
+                .accessDeniedHandler((req, res, e) ->
+                    res.sendError(HttpServletResponse.SC_FORBIDDEN, "Forbidden"))
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
@@ -41,6 +43,13 @@ public class SecurityConfig {
                     new AntPathRequestMatcher("/api/auth/login"),
                     new AntPathRequestMatcher("/api/auth/logout")
                 ).permitAll()
+                .requestMatchers(
+                    new AntPathRequestMatcher("/api/books", "POST"),
+                    new AntPathRequestMatcher("/api/loans/users/**"),
+                    new AntPathRequestMatcher("/api/loans/users"),
+                    new AntPathRequestMatcher("/api/reservations", "GET"),
+                    new AntPathRequestMatcher("/api/reservations/*/status", "PATCH")
+                ).hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

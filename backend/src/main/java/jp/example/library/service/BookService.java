@@ -2,9 +2,13 @@ package jp.example.library.service;
 
 import jp.example.library.dto.BookDetailResponse;
 import jp.example.library.dto.BookDetailResponse.CollectionInfo;
+import jp.example.library.dto.BookResponse;
 import jp.example.library.dto.BookSearchResponse;
 import jp.example.library.dto.BookSearchResponse.BookSummary;
 import jp.example.library.dto.BookSearchResponse.LibrarySummary;
+import jp.example.library.dto.CreateBookRequest;
+import jp.example.library.exception.DuplicateIsbnException;
+import jp.example.library.model.Book;
 import jp.example.library.model.Collection;
 import jp.example.library.repository.BookRepository;
 import jp.example.library.repository.CollectionRepository;
@@ -58,6 +62,7 @@ public class BookService {
             List<Collection> collections = collectionRepository.findByBookIdWithLibrary(bookId);
             List<CollectionInfo> collectionInfos = collections.stream()
                     .map(c -> new CollectionInfo(
+                            c.getCollectionId(),
                             c.getLibrary().getLibraryId(),
                             c.getLibrary().getName(),
                             c.getLibrary().getAddress(),
@@ -72,5 +77,29 @@ public class BookService {
                     book.getPublishedYear(),
                     collectionInfos);
         });
+    }
+
+    /**
+     * 蔵書（書籍）を追加する（管理者用）。ISBN が重複する場合は例外を投げる。
+     */
+    @Transactional
+    public BookResponse addBook(CreateBookRequest request) {
+        if (bookRepository.existsByIsbn(request.getIsbn())) {
+            throw new DuplicateIsbnException("指定された ISBN の書籍は既に登録されています。");
+        }
+        Book book = new Book();
+        book.setIsbn(request.getIsbn());
+        book.setTitle(request.getTitle());
+        book.setAuthor(request.getAuthor());
+        book.setPublisher(request.getPublisher());
+        book.setPublishedYear(request.getPublishedYear());
+        Book saved = bookRepository.save(book);
+        return new BookResponse(
+                saved.getBookId(),
+                saved.getIsbn(),
+                saved.getTitle(),
+                saved.getAuthor(),
+                saved.getPublisher(),
+                saved.getPublishedYear());
     }
 }

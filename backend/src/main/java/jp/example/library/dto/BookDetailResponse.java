@@ -33,19 +33,22 @@ public class BookDetailResponse {
     public List<CollectionInfo> getCollections() { return collections; }
 
     public static class CollectionInfo {
+        private Integer collectionId;
         private Integer libraryId;
         private String libraryName;
         private String libraryAddress;
         private boolean isAvailable;
 
-        public CollectionInfo(Integer libraryId, String libraryName,
+        public CollectionInfo(Integer collectionId, Integer libraryId, String libraryName,
                               String libraryAddress, boolean isAvailable) {
+            this.collectionId = collectionId;
             this.libraryId = libraryId;
             this.libraryName = libraryName;
             this.libraryAddress = libraryAddress;
             this.isAvailable = isAvailable;
         }
 
+        public Integer getCollectionId() { return collectionId; }
         public Integer getLibraryId() { return libraryId; }
         public String getLibraryName() { return libraryName; }
         public String getLibraryAddress() { return libraryAddress; }

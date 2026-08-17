@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import Alert from '@mui/material/Alert';
 import { SearchForm } from '../components/SearchForm';
 import { BookList } from '../components/BookList';
 import { searchBooks } from '../services/bookService';
@@ -27,11 +30,13 @@ export function SearchPage() {
   };
 
   return (
-    <div style={{ maxWidth: 900, margin: '32px auto', padding: '0 16px' }}>
-      <h1>図書館蔵書検索</h1>
+    <Box>
+      <Typography variant="h4" component="h1" gutterBottom>
+        蔵書検索
+      </Typography>
       <SearchForm onSearch={handleSearch} isLoading={isLoading} />
-      {error && <p style={{ color: '#721c24' }}>{error}</p>}
+      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
       {searched && <BookList books={books} onSelect={(id) => navigate(`/books/${id}`)} />}
-    </div>
+    </Box>
   );
 }

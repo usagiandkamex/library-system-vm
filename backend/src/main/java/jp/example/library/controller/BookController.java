@@ -1,8 +1,12 @@
 package jp.example.library.controller;
 
+import jakarta.validation.Valid;
 import jp.example.library.dto.BookDetailResponse;
+import jp.example.library.dto.BookResponse;
 import jp.example.library.dto.BookSearchResponse;
+import jp.example.library.dto.CreateBookRequest;
 import jp.example.library.service.BookService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -39,5 +43,15 @@ public class BookController {
         return bookService.getBookDetail(bookId)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /**
+     * 蔵書追加（管理者のみ）
+     * POST /api/books
+     */
+    @PostMapping
+    public ResponseEntity<BookResponse> createBook(@Valid @RequestBody CreateBookRequest request) {
+        BookResponse created = bookService.addBook(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 }

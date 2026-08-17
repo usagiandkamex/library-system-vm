@@ -17,4 +17,6 @@ public interface BookRepository extends JpaRepository<Book, Integer> {
            "   OR LOWER(b.author) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
            "ORDER BY b.bookId ASC")
     List<Book> searchByKeyword(@Param("keyword") String keyword);
+
+    boolean existsByIsbn(String isbn);
 }

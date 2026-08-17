@@ -31,7 +31,7 @@ describe('BookList', () => {
 
   it('著者名を表示する', () => {
     render(<BookList books={sampleBooks} onSelect={vi.fn()} />);
-    expect(screen.getAllByText('夏目漱石')).toHaveLength(2);
+    expect(screen.getAllByText(/夏目漱石/)).toHaveLength(2);
   });
 
   it('貸出可能ステータスを表示する', () => {

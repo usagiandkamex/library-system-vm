@@ -43,8 +43,9 @@ class AuthControllerTest {
     @Test
     void login_正常系_200とJWTを返す() throws Exception {
         var response = new LoginResponse(
-                jwtUtil.generateToken("user01"),
-                OffsetDateTime.now().plusHours(1));
+                jwtUtil.generateToken("user01", "USER"),
+                OffsetDateTime.now().plusHours(1),
+                "USER");
         when(authService.login("user01", "Password@123")).thenReturn(Optional.of(response));
 
         mockMvc.perform(post("/api/auth/login")
@@ -96,7 +97,7 @@ class AuthControllerTest {
 
     @Test
     void logout_認証済みで200を返す() throws Exception {
-        String token = jwtUtil.generateToken("user01");
+        String token = jwtUtil.generateToken("user01", "USER");
 
         mockMvc.perform(post("/api/auth/logout")
                 .header("Authorization", "Bearer " + token))
