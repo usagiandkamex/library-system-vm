@@ -31,7 +31,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$ResourceGroup   = "rg-library-$Env"
+$ResourceGroup   = "rg-library-vmss-$Env"
 $FrontendDist    = "frontend\dist"
 $FrontendTar     = "$env:TEMP\frontend.tar.gz"
 

@@ -92,7 +92,7 @@ US1 シナリオを使用してインシデントを発生させます:
 
 ```powershell
 # 停止したバックエンドインスタンスを再起動
-az vmss start --resource-group rg-library-prod --name vmss-backend-prod --instance-ids <停止ID>
+az vmss start --resource-group rg-library-vmss-prod --name vmss-backend-prod --instance-ids <停止ID>
 ```
 
 ---

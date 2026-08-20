@@ -12,7 +12,7 @@ param deployDcr bool = true
 
 // ── Log Analytics Workspace ───────────────────────
 resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: 'law-library-${env}'
+  name: 'law-library-vmss-${env}'
   location: location
   properties: {
     sku: { name: 'PerGB2018' }
@@ -23,7 +23,7 @@ resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 
 // ── Application Insights ──────────────────────────
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: 'appi-library-${env}'
+  name: 'appi-library-vmss-${env}'
   location: location
   kind: 'web'
   properties: {
@@ -36,7 +36,7 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 
 // ── Monitor Action Group ──────────────────────────
 resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
-  name: 'ag-library-${env}'
+  name: 'ag-library-vmss-${env}'
   location: 'global'
   properties: {
     groupShortName: 'lib${env}'
@@ -88,7 +88,7 @@ resource vmHeartbeatAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
 // DCE を使用することで ODS チャネルの代わりに DCE 経由でデータを送信し、
 // AstExtension 問題を回避してパフォーマンスカウンターを LAW に届ける
 resource dce 'Microsoft.Insights/dataCollectionEndpoints@2022-06-01' = if (deployDcr) {
-  name: 'dce-library-${env}'
+  name: 'dce-library-vmss-${env}'
   location: location
   properties: {
     networkAcls: {
@@ -101,7 +101,7 @@ resource dce 'Microsoft.Insights/dataCollectionEndpoints@2022-06-01' = if (deplo
 // deployDcr=false（Phase 1）の場合はスキップし、Phase 2 以降（LAW 初期化完了後）で作成する
 resource dcr 'Microsoft.Insights/dataCollectionRules@2022-06-01' = if (deployDcr) {
   dependsOn: [appInsights]
-  name: 'dcr-library-${env}'
+  name: 'dcr-library-vmss-${env}'
   location: location
   properties: {
     dataCollectionEndpointId: deployDcr ? dce.id : null

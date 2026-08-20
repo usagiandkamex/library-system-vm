@@ -87,14 +87,14 @@
     {
       "type": "Microsoft.Resources/resourceGroups",
       "apiVersion": "2023-07-01",
-      "name": "[format('rg-library-{0}', parameters('env'))]",
+      "name": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "location": "[parameters('location')]"
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "keyvault",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -114,7 +114,7 @@
             "value": "[parameters('dbAdminPassword')]"
           },
           "backendSubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.backendSubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.backendSubnetId.value]"
           },
           "kvNameSeed": {
             "value": "[parameters('kvNameSeed')]"
@@ -243,15 +243,15 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "monitoring",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -312,7 +312,7 @@
             {
               "type": "Microsoft.OperationalInsights/workspaces",
               "apiVersion": "2023-09-01",
-              "name": "[format('law-library-{0}', parameters('env'))]",
+              "name": "[format('law-library-vmss-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "properties": {
                 "sku": {
@@ -327,23 +327,23 @@
             {
               "type": "Microsoft.Insights/components",
               "apiVersion": "2020-02-02",
-              "name": "[format('appi-library-{0}', parameters('env'))]",
+              "name": "[format('appi-library-vmss-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "kind": "web",
               "properties": {
                 "Application_Type": "web",
-                "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]",
+                "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-vmss-{0}', parameters('env')))]",
                 "IngestionMode": "LogAnalytics",
                 "RetentionInDays": 30
               },
               "dependsOn": [
-                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-vmss-{0}', parameters('env')))]"
               ]
             },
             {
               "type": "Microsoft.Insights/actionGroups",
               "apiVersion": "2023-01-01",
-              "name": "[format('ag-library-{0}', parameters('env'))]",
+              "name": "[format('ag-library-vmss-{0}', parameters('env'))]",
               "location": "global",
               "properties": {
                 "groupShortName": "[format('lib{0}', parameters('env'))]",
@@ -371,7 +371,7 @@
                 "evaluationFrequency": "PT5M",
                 "windowSize": "PT10M",
                 "scopes": [
-                  "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+                  "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-vmss-{0}', parameters('env')))]"
                 ],
                 "criteria": {
                   "allOf": [
@@ -389,21 +389,21 @@
                 },
                 "actions": {
                   "actionGroups": [
-                    "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-{0}', parameters('env')))]"
+                    "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-vmss-{0}', parameters('env')))]"
                   ]
                 }
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-{0}', parameters('env')))]",
-                "[resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env')))]",
-                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+                "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-vmss-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Insights/components', format('appi-library-vmss-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-vmss-{0}', parameters('env')))]"
               ]
             },
             {
               "condition": "[parameters('deployDcr')]",
               "type": "Microsoft.Insights/dataCollectionEndpoints",
               "apiVersion": "2022-06-01",
-              "name": "[format('dce-library-{0}', parameters('env'))]",
+              "name": "[format('dce-library-vmss-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "properties": {
                 "networkAcls": {
@@ -415,10 +415,10 @@
               "condition": "[parameters('deployDcr')]",
               "type": "Microsoft.Insights/dataCollectionRules",
               "apiVersion": "2022-06-01",
-              "name": "[format('dcr-library-{0}', parameters('env'))]",
+              "name": "[format('dcr-library-vmss-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "properties": {
-                "dataCollectionEndpointId": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-{0}', parameters('env'))), null())]",
+                "dataCollectionEndpointId": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-vmss-{0}', parameters('env'))), null())]",
                 "dataSources": {
                   "performanceCounters": [
                     {
@@ -456,7 +456,7 @@
                   "logAnalytics": [
                     {
                       "name": "law-dest",
-                      "workspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+                      "workspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-vmss-{0}', parameters('env')))]"
                     }
                   ]
                 },
@@ -473,49 +473,49 @@
                 ]
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env')))]",
-                "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-{0}', parameters('env')))]",
-                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+                "[resourceId('Microsoft.Insights/components', format('appi-library-vmss-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-vmss-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-vmss-{0}', parameters('env')))]"
               ]
             }
           ],
           "outputs": {
             "logAnalyticsWorkspaceId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-{0}', parameters('env')))]"
+              "value": "[resourceId('Microsoft.OperationalInsights/workspaces', format('law-library-vmss-{0}', parameters('env')))]"
             },
             "appInsightsConnectionString": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env'))), '2020-02-02').ConnectionString]"
+              "value": "[reference(resourceId('Microsoft.Insights/components', format('appi-library-vmss-{0}', parameters('env'))), '2020-02-02').ConnectionString]"
             },
             "appInsightsInstrumentationKey": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.Insights/components', format('appi-library-{0}', parameters('env'))), '2020-02-02').InstrumentationKey]"
+              "value": "[reference(resourceId('Microsoft.Insights/components', format('appi-library-vmss-{0}', parameters('env'))), '2020-02-02').InstrumentationKey]"
             },
             "actionGroupId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-{0}', parameters('env')))]"
+              "value": "[resourceId('Microsoft.Insights/actionGroups', format('ag-library-vmss-{0}', parameters('env')))]"
             },
             "dcrId": {
               "type": "string",
-              "value": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionRules', format('dcr-library-{0}', parameters('env'))), '')]"
+              "value": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionRules', format('dcr-library-vmss-{0}', parameters('env'))), '')]"
             },
             "dceId": {
               "type": "string",
-              "value": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-{0}', parameters('env'))), '')]"
+              "value": "[if(parameters('deployDcr'), resourceId('Microsoft.Insights/dataCollectionEndpoints', format('dce-library-vmss-{0}', parameters('env'))), '')]"
             }
           }
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "hub-network",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -603,14 +603,14 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "firewall",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -624,13 +624,13 @@
             "value": "[parameters('env')]"
           },
           "hubVnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetId.value]"
           },
           "azureFirewallSubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.azureFirewallSubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.azureFirewallSubnetId.value]"
           },
           "azureFirewallMgmtSubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.azureFirewallMgmtSubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.azureFirewallMgmtSubnetId.value]"
           }
         },
         "template": {
@@ -703,7 +703,7 @@
             {
               "type": "Microsoft.Network/firewallPolicies",
               "apiVersion": "2023-11-01",
-              "name": "[format('fwpol-library-{0}', parameters('env'))]",
+              "name": "[format('fwpol-library-vmss-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "properties": {
                 "sku": {
@@ -715,7 +715,7 @@
             {
               "type": "Microsoft.Network/firewallPolicies/ruleCollectionGroups",
               "apiVersion": "2023-11-01",
-              "name": "[format('{0}/{1}', format('fwpol-library-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]",
+              "name": "[format('{0}/{1}', format('fwpol-library-vmss-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]",
               "properties": {
                 "priority": 200,
                 "ruleCollections": [
@@ -844,13 +844,13 @@
                 ]
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]"
+                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-vmss-{0}', parameters('env')))]"
               ]
             },
             {
               "type": "Microsoft.Network/firewallPolicies/ruleCollectionGroups",
               "apiVersion": "2023-11-01",
-              "name": "[format('{0}/{1}', format('fwpol-library-{0}', parameters('env')), 'DefaultApplicationRuleCollectionGroup')]",
+              "name": "[format('{0}/{1}', format('fwpol-library-vmss-{0}', parameters('env')), 'DefaultApplicationRuleCollectionGroup')]",
               "properties": {
                 "priority": 400,
                 "ruleCollections": [
@@ -900,14 +900,14 @@
                 ]
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]",
-                "[resourceId('Microsoft.Network/firewallPolicies/ruleCollectionGroups', format('fwpol-library-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]"
+                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-vmss-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/firewallPolicies/ruleCollectionGroups', format('fwpol-library-vmss-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]"
               ]
             },
             {
               "type": "Microsoft.Network/azureFirewalls",
               "apiVersion": "2023-11-01",
-              "name": "[format('fw-library-{0}', parameters('env'))]",
+              "name": "[format('fw-library-vmss-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "properties": {
                 "sku": {
@@ -915,7 +915,7 @@
                   "tier": "Standard"
                 },
                 "firewallPolicy": {
-                  "id": "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]"
+                  "id": "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-vmss-{0}', parameters('env')))]"
                 },
                 "ipConfigurations": [
                   {
@@ -945,33 +945,33 @@
               "dependsOn": [
                 "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-fw-mgmt-{0}', parameters('env')))]",
                 "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-fw-{0}', parameters('env')))]",
-                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-{0}', parameters('env')))]",
-                "[resourceId('Microsoft.Network/firewallPolicies/ruleCollectionGroups', format('fwpol-library-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]"
+                "[resourceId('Microsoft.Network/firewallPolicies', format('fwpol-library-vmss-{0}', parameters('env')))]",
+                "[resourceId('Microsoft.Network/firewallPolicies/ruleCollectionGroups', format('fwpol-library-vmss-{0}', parameters('env')), 'DefaultNetworkRuleCollectionGroup')]"
               ]
             }
           ],
           "outputs": {
             "firewallId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/azureFirewalls', format('fw-library-{0}', parameters('env')))]"
+              "value": "[resourceId('Microsoft.Network/azureFirewalls', format('fw-library-vmss-{0}', parameters('env')))]"
             },
             "firewallPrivateIp": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.Network/azureFirewalls', format('fw-library-{0}', parameters('env'))), '2023-11-01').ipConfigurations[0].properties.privateIPAddress]"
+              "value": "[reference(resourceId('Microsoft.Network/azureFirewalls', format('fw-library-vmss-{0}', parameters('env'))), '2023-11-01').ipConfigurations[0].properties.privateIPAddress]"
             }
           }
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "spoke-network",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -985,10 +985,10 @@
             "value": "[parameters('env')]"
           },
           "hubVnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetId.value]"
           },
           "firewallPrivateIp": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'firewall'), '2025-04-01').outputs.firewallPrivateIp.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'firewall'), '2025-04-01').outputs.firewallPrivateIp.value]"
           }
         },
         "template": {
@@ -1339,16 +1339,16 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'firewall')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'firewall')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "hub-spoke-peering",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1356,10 +1356,10 @@
         "mode": "Incremental",
         "parameters": {
           "hubVnetName": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetName.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network'), '2025-04-01').outputs.hubVnetName.value]"
           },
           "spokeVnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.spokeVnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.spokeVnetId.value]"
           }
         },
         "template": {
@@ -1404,16 +1404,16 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'hub-network')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "storage",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1515,14 +1515,14 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "private-endpoints",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1536,16 +1536,16 @@
             "value": "[parameters('env')]"
           },
           "spokeVnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.spokeVnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.spokeVnetId.value]"
           },
           "privateLinkSubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.privateLinkSubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.privateLinkSubnetId.value]"
           },
           "keyVaultId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultId.value]"
           },
           "storageAccountId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountId.value]"
           }
         },
         "template": {
@@ -1725,17 +1725,17 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "backend-vmss",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -1749,21 +1749,21 @@
             "value": "[parameters('env')]"
           },
           "backendSubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.backendSubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.backendSubnetId.value]"
           },
           "storageAccountName": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
           },
           "keyVaultUri": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultUri.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultUri.value]"
           },
           "appInsightsConnectionString": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring'), '2025-04-01').outputs.appInsightsConnectionString.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring'), '2025-04-01').outputs.appInsightsConnectionString.value]"
           },
           "adminPassword": {
             "value": "[parameters('vmssAdminPassword')]"
           },
-          "dbPrimaryIp": "[if(parameters('deployDbVms'), createObject('value', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms'), '2025-04-01').outputs.dbPrimaryPrivateIp.value), createObject('value', parameters('existingDbPrimaryIp')))]"
+          "dbPrimaryIp": "[if(parameters('deployDbVms'), createObject('value', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms'), '2025-04-01').outputs.dbPrimaryPrivateIp.value), createObject('value', parameters('existingDbPrimaryIp')))]"
         },
         "template": {
           "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
@@ -2060,20 +2060,20 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'private-endpoints')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'private-endpoints')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "frontend-vmss",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -2087,16 +2087,16 @@
             "value": "[parameters('env')]"
           },
           "frontendSubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.frontendSubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.frontendSubnetId.value]"
           },
           "appGatewaySubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.appGatewaySubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.appGatewaySubnetId.value]"
           },
           "storageAccountName": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
           },
           "backendLbIp": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.internalLbPrivateIp.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.internalLbPrivateIp.value]"
           },
           "adminPassword": {
             "value": "[parameters('vmssAdminPassword')]"
@@ -2192,7 +2192,7 @@
             {
               "type": "Microsoft.Network/applicationGateways",
               "apiVersion": "2023-11-01",
-              "name": "[format('agw-library-{0}', parameters('env'))]",
+              "name": "[format('agw-library-vmss-{0}', parameters('env'))]",
               "location": "[parameters('location')]",
               "identity": {
                 "type": "UserAssigned",
@@ -2258,9 +2258,9 @@
                     }
                   }
                 ],
-                "httpListeners": "[concat(createArray(createObject('name', 'httpListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port80')), 'protocol', 'Http'))), if(variables('enableHttps'), createArray(createObject('name', 'httpsListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port443')), 'protocol', 'Https', 'sslCertificate', createObject('id', resourceId('Microsoft.Network/applicationGateways/sslCertificates', format('agw-library-{0}', parameters('env')), 'agwTlsCert'))))), createArray()))]",
-                "redirectConfigurations": "[if(variables('enableHttps'), createArray(createObject('name', 'httpToHttpsRedirect', 'properties', createObject('redirectType', 'Permanent', 'targetListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'includePath', true(), 'includeQueryString', true()))), createArray())]",
-                "requestRoutingRules": "[if(variables('enableHttps'), createArray(createObject('name', 'httpRedirectRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'redirectConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', format('agw-library-{0}', parameters('env')), 'httpToHttpsRedirect')))), createObject('name', 'httpsForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 200, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))), createArray(createObject('name', 'httpForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))))]"
+                "httpListeners": "[concat(createArray(createObject('name', 'httpListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-vmss-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-vmss-{0}', parameters('env')), 'port80')), 'protocol', 'Http'))), if(variables('enableHttps'), createArray(createObject('name', 'httpsListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-vmss-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-vmss-{0}', parameters('env')), 'port443')), 'protocol', 'Https', 'sslCertificate', createObject('id', resourceId('Microsoft.Network/applicationGateways/sslCertificates', format('agw-library-vmss-{0}', parameters('env')), 'agwTlsCert'))))), createArray()))]",
+                "redirectConfigurations": "[if(variables('enableHttps'), createArray(createObject('name', 'httpToHttpsRedirect', 'properties', createObject('redirectType', 'Permanent', 'targetListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpsListener')), 'includePath', true(), 'includeQueryString', true()))), createArray())]",
+                "requestRoutingRules": "[if(variables('enableHttps'), createArray(createObject('name', 'httpRedirectRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpListener')), 'redirectConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', format('agw-library-vmss-{0}', parameters('env')), 'httpToHttpsRedirect')))), createObject('name', 'httpsForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 200, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpsListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-vmss-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-vmss-{0}', parameters('env')), 'httpSetting'))))), createArray(createObject('name', 'httpForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-vmss-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-vmss-{0}', parameters('env')), 'httpSetting'))))))]"
               },
               "dependsOn": [
                 "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env')))]",
@@ -2329,7 +2329,7 @@
                                 },
                                 "applicationGatewayBackendAddressPools": [
                                   {
-                                    "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')]"
+                                    "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-vmss-{0}', parameters('env')), 'frontendVmssPool')]"
                                   }
                                 ]
                               }
@@ -2373,7 +2373,7 @@
                 "overprovision": false
               },
               "dependsOn": [
-                "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+                "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-vmss-{0}', parameters('env')))]"
               ]
             },
             {
@@ -2444,7 +2444,7 @@
           "outputs": {
             "appGatewayId": {
               "type": "string",
-              "value": "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+              "value": "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-vmss-{0}', parameters('env')))]"
             },
             "frontendVmssId": {
               "type": "string",
@@ -2466,11 +2466,11 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'private-endpoints')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'private-endpoints')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
       ]
     },
     {
@@ -2478,7 +2478,7 @@
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "db-vms",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -2492,7 +2492,7 @@
             "value": "[parameters('env')]"
           },
           "dbSubnetId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.dbSubnetId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network'), '2025-04-01').outputs.dbSubnetId.value]"
           },
           "dbAdminPassword": {
             "value": "[parameters('dbAdminPassword')]"
@@ -2739,15 +2739,15 @@
         }
       },
       "dependsOn": [
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'spoke-network')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "storage-roles",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -2755,13 +2755,13 @@
         "mode": "Incremental",
         "parameters": {
           "storageAccountName": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage'), '2025-04-01').outputs.storageAccountName.value]"
           },
           "backendVmssPrincipalId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.backendVmssPrincipalId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.backendVmssPrincipalId.value]"
           },
           "frontendVmssPrincipalId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss'), '2025-04-01').outputs.frontendVmssPrincipalId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss'), '2025-04-01').outputs.frontendVmssPrincipalId.value]"
           }
         },
         "template": {
@@ -2824,17 +2824,17 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'storage')]"
       ]
     },
     {
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "keyvault-roles",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -2842,13 +2842,13 @@
         "mode": "Incremental",
         "parameters": {
           "keyVaultName": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultName.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault'), '2025-04-01').outputs.keyVaultName.value]"
           },
           "agwIdentityPrincipalId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss'), '2025-04-01').outputs.agwIdentityPrincipalId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss'), '2025-04-01').outputs.agwIdentityPrincipalId.value]"
           },
           "backendVmssPrincipalId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.backendVmssPrincipalId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss'), '2025-04-01').outputs.backendVmssPrincipalId.value]"
           }
         },
         "template": {
@@ -2911,10 +2911,10 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'keyvault')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]"
       ]
     },
     {
@@ -2922,7 +2922,7 @@
       "type": "Microsoft.Resources/deployments",
       "apiVersion": "2025-04-01",
       "name": "dcr-associations",
-      "resourceGroup": "[format('rg-library-{0}', parameters('env'))]",
+      "resourceGroup": "[format('rg-library-vmss-{0}', parameters('env'))]",
       "properties": {
         "expressionEvaluationOptions": {
           "scope": "inner"
@@ -2930,7 +2930,7 @@
         "mode": "Incremental",
         "parameters": {
           "dcrId": {
-            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring'), '2025-04-01').outputs.dcrId.value]"
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring'), '2025-04-01').outputs.dcrId.value]"
           },
           "backendVmssName": {
             "value": "[format('vmss-backend-{0}', parameters('env'))]"
@@ -3010,11 +3010,11 @@
         }
       },
       "dependsOn": [
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
-        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring')]",
-        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-{0}', parameters('env')))]"
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'backend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'db-vms')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'frontend-vmss')]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, format('rg-library-vmss-{0}', parameters('env'))), 'Microsoft.Resources/deployments', 'monitoring')]",
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', format('rg-library-vmss-{0}', parameters('env')))]"
       ]
     }
   ]

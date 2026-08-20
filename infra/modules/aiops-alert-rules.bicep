@@ -7,7 +7,7 @@ param appInsightsId string
 @description('Backend VMSS のリソース ID')
 param backendVmssId string
 
-@description('ag-library-prod のリソース ID')
+@description('ag-library-vmss-prod のリソース ID')
 param actionGroupId string
 
 @description('静的アラート: API レスポンスタイムしきい値（ms）')

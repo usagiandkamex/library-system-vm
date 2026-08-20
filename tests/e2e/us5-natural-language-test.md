@@ -3,19 +3,19 @@
 **シナリオ**: SRE Agent に自然言語で 5 つのインフラ問い合わせを行い、正確かつ有用な回答が得られることを確認する  
 **合否基準**: 5 問中 4 問以上で期待回答に合致した内容が返ってくること  
 **前提条件**:
-- SRE Agent が `rg-library-prod` のリソースを認識していること
-- Log Analytics ワークスペース `law-library-prod` にデータが蓄積されていること（最低 24 時間）
+- SRE Agent が `rg-library-vmss-prod` のリソースを認識していること
+- Log Analytics ワークスペース `law-library-vmss-prod` にデータが蓄積されていること（最低 24 時間）
 
 ---
 
 ## 事前チェックリスト（テスト開始前）
 
 - [ ] SRE Agent ダッシュボード → **Ask** または **Chat** 機能が表示されていること
-- [ ] SRE Agent が `rg-library-prod` のリソース一覧を認識していること（SRE Agent 設定で確認）
+- [ ] SRE Agent が `rg-library-vmss-prod` のリソース一覧を認識していること（SRE Agent 設定で確認）
 - [ ] Log Analytics にデータが存在することを確認:
   ```bash
   az monitor log-analytics query \
-    --workspace law-library-prod \
+    --workspace law-library-vmss-prod \
     --analytics-query "Heartbeat | take 1" \
     -o table
   ```

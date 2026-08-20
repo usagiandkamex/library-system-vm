@@ -27,9 +27,9 @@
 | [ADR-016](#adr-016) | AGW TLS 終端に UserAssigned Managed Identity + Key Vault 証明書参照を採用 | accepted | 2026-06-05 |
 | [ADR-017](#adr-017) | SRE Agent を図書館システムとは別 RG（`rg-sre-shared-prod` / `eastus`）に配置 | accepted | 2026-06-11 |
 | [ADR-018](#adr-018) | SRE Agent の監視対象 RG へのクロス RG RBAC に組み込みロール 4 種を採用 | accepted | 2026-06-11 |
-| [ADR-019](#adr-019) | Log Analytics Workspace は既存 `law-library-prod` をそのまま参照（新設なし） | accepted | 2026-06-11 |
+| [ADR-019](#adr-019) | Log Analytics Workspace は既存 `law-library-vmss-prod` をそのまま参照（新設なし） | accepted | 2026-06-11 |
 | [ADR-020](#adr-020) | 動的しきい値アラートはメトリクスごとに個別ルールとして設定 | accepted | 2026-06-11 |
-| [ADR-021](#adr-021) | 障害注入スコープを `rg-library-prod` に限定 | accepted | 2026-06-11 |
+| [ADR-021](#adr-021) | 障害注入スコープを `rg-library-vmss-prod` に限定 | accepted | 2026-06-11 |
 | [ADR-022](#adr-022) | Teams 通知に SRE Agent ネイティブ Teams コネクタ（OAuth）を採用 | accepted | 2026-06-11 |
 | [ADR-023](#adr-023) | 日次ヘルスチェックに SRE Agent ネイティブ Scheduled Tasks を採用（Logic Apps 不使用） | accepted | 2026-06-11 |
 | [ADR-024](#adr-024) | US8 横断 E2E デモの負荷注入スクリプトを学習用（warmup）とスパイク用（spike）に分離 | accepted | 2026-06-11 |
@@ -653,7 +653,7 @@ AGW が Key Vault に格納した TLS 証明書（PFX）を参照するには Ma
 | `keyvault-roles.bicep` | 新規作成。AGW UserAssigned MI + バックエンド VMSS SystemAssigned MI → `Key Vault Secrets User` ロール割り当てを定義 |
 | `main.bicep` | `kvRoles` モジュール追加。`frontendVmss` モジュールに `tlsCertSecretId` パラメーター追加 |
 
-TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョンなし URI（`https://<kv-name>.vault.azure.net/secrets/agw-tls-cert`）で参照することで証明書更新時の Bicep 変更不要を実現。KV 名は `az keyvault list -g rg-library-prod --query "[0].name" -o tsv` で取得する。
+TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョンなし URI（`https://<kv-name>.vault.azure.net/secrets/agw-tls-cert`）で参照することで証明書更新時の Bicep 変更不要を実現。KV 名は `az keyvault list -g rg-library-vmss-prod --query "[0].name" -o tsv` で取得する。
 
 #### 検討した代替案
 
@@ -687,7 +687,7 @@ TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョン�
 
 フィーチャー `002-aiops-sre-agent-demo` で Azure SRE Agent を導入するにあたり、デプロイ先のリソースグループとリージョンを決定する必要があった。
 
-既存の図書館書籍検索システムは `rg-library-prod`（Japan East）で稼働しているが、Azure SRE Agent は 2026-06-11 時点で Japan East リージョンをサポートしていない（GA リージョンは `eastus`・`westus2`・`westeurope` 等）。
+既存の図書館書籍検索システムは `rg-library-vmss-prod`（Japan East）で稼働しているが、Azure SRE Agent は 2026-06-11 時点で Japan East リージョンをサポートしていない（GA リージョンは `eastus`・`westus2`・`westeurope` 等）。
 
 また SRE Agent はデモ環境固有のリソースであり、本番インフラ（図書館システム）とライフサイクルを分けて管理することが望ましい。
 
@@ -695,7 +695,7 @@ TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョン�
 
 **SRE Agent を専用リソースグループ `rg-sre-shared-prod`（`eastus` リージョン）に配置する。**
 
-- 監視対象は `rg-library-prod`（Japan East）のままクロス RG / クロスリージョン監視として構成する
+- 監視対象は `rg-library-vmss-prod`（Japan East）のままクロス RG / クロスリージョン監視として構成する
 - SRE Agent リソースは `infra/modules/sre-agent.bicep` で定義し、`rg-sre-shared-prod` スコープでデプロイする
 - デモ終了後は `az group delete --name rg-sre-shared-prod` で SRE Agent 関連リソースのみを一括削除できる
 
@@ -704,13 +704,13 @@ TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョン�
 | 案 | 概要 | 不採用理由 |
 |----|------|----------|
 | `rg-sre-shared-prod` / `eastus`（採用） | SRE Agent の GA リージョン。デモリソースを分離管理 | — |
-| `rg-library-prod`（Japan East）に同居 | RG 管理を一元化 | Japan East で SRE Agent が利用不可（Azure サービス制限） |
+| `rg-library-vmss-prod`（Japan East）に同居 | RG 管理を一元化 | Japan East で SRE Agent が利用不可（Azure サービス制限） |
 | Japan East の代替リージョン（japanwest 等） | リージョン近接性 | SRE Agent の GA リージョン一覧に含まれていない |
 
 #### 結果・影響
 
 - SRE Agent のデプロイ・削除が既存図書館インフラに影響しない
-- `rg-library-prod` の監視は Azure のクロス RG / クロスリージョン監視機能でカバーされる（ADR-018 参照）
+- `rg-library-vmss-prod` の監視は Azure のクロス RG / クロスリージョン監視機能でカバーされる（ADR-018 参照）
 - デプロイスクリプトは最初に `rg-sre-shared-prod` を作成してから SRE Agent をデプロイする 2 ステップ構成になる
 
 #### 関連ドキュメント
@@ -727,7 +727,7 @@ TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョン�
 
 #### コンテキスト
 
-ADR-017 で決定した通り、SRE Agent は `rg-sre-shared-prod`（eastus）に配置されるが、監視対象は `rg-library-prod`（Japan East）にある。SRE Agent の Managed Identity がクロス RG でリソースを参照・操作するには適切な RBAC ロール割り当てが必要。
+ADR-017 で決定した通り、SRE Agent は `rg-sre-shared-prod`（eastus）に配置されるが、監視対象は `rg-library-vmss-prod`（Japan East）にある。SRE Agent の Managed Identity がクロス RG でリソースを参照・操作するには適切な RBAC ロール割り当てが必要。
 
 SRE Agent が必要とする権限は大きく 3 種類: ①監視データの読み取り（ログ・メトリクス）、②リソース一覧・状態参照、③インシデント自動修復（VM/VMSS 操作）。加えて Key Vault シークレット参照（接続文字列等）が必要になる場合がある。
 
@@ -739,12 +739,12 @@ SRE Agent が必要とする権限は大きく 3 種類: ①監視データの�
 
 | ロール | スコープ | 付与理由 |
 |-------|---------|---------|
-| Monitoring Reader | `rg-library-prod`（RG） | Log Analytics / Application Insights / Azure Monitor データの読み取り |
-| Reader | `rg-library-prod`（RG） | リソース一覧・設定参照（リソース健全性確認用） |
-| Virtual Machine Contributor | `rg-library-prod`（RG） | VM / VMSS のインスタンス操作（インシデント自動修復） |
+| Monitoring Reader | `rg-library-vmss-prod`（RG） | Log Analytics / Application Insights / Azure Monitor データの読み取り |
+| Reader | `rg-library-vmss-prod`（RG） | リソース一覧・設定参照（リソース健全性確認用） |
+| Virtual Machine Contributor | `rg-library-vmss-prod`（RG） | VM / VMSS のインスタンス操作（インシデント自動修復） |
 | Key Vault Secrets User | Key Vault スコープ（個別） | 接続文字列等のシークレット参照 |
 
-ロール割り当ては `infra/modules/sre-agent-rbac.bicep` で管理し、`rg-library-prod` スコープで実行する。
+ロール割り当ては `infra/modules/sre-agent-rbac.bicep` で管理し、`rg-library-vmss-prod` スコープで実行する。
 
 #### 検討した代替案
 
@@ -757,7 +757,7 @@ SRE Agent が必要とする権限は大きく 3 種類: ①監視データの�
 
 #### 結果・影響
 
-- SRE Agent が `rg-library-prod` のリソースを参照・操作できる（監視・自動修復が有効になる）
+- SRE Agent が `rg-library-vmss-prod` のリソースを参照・操作できる（監視・自動修復が有効になる）
 - Virtual Machine Contributor により VMSS インスタンスの再起動・停止が自動修復フローで実行できる
 - Key Vault Secrets User スコープを個別 KV に限定することで最小権限原則を維持
 - `sre-agent-rbac.bicep` の再実行で RBAC 設定をべき等で適用できる
@@ -770,19 +770,19 @@ SRE Agent が必要とする権限は大きく 3 種類: ①監視データの�
 
 ## ADR-019
 
-### Log Analytics Workspace は既存 `law-library-prod` をそのまま参照（新設なし）
+### Log Analytics Workspace は既存 `law-library-vmss-prod` をそのまま参照（新設なし）
 
 **ステータス**: accepted | **日付**: 2026-06-11 | **関連 ADR**: ADR-003、ADR-017
 
 #### コンテキスト
 
-SRE Agent が監視データを参照する際、Log Analytics Workspace（LAW）のリソース ID をパラメーターとして渡す必要がある。フィーチャー `002-aiops-sre-agent-demo` では SRE Agent 専用の新規 LAW を作成するか、既存の `law-library-prod` をそのまま参照するかを決定する必要があった。
+SRE Agent が監視データを参照する際、Log Analytics Workspace（LAW）のリソース ID をパラメーターとして渡す必要がある。フィーチャー `002-aiops-sre-agent-demo` では SRE Agent 専用の新規 LAW を作成するか、既存の `law-library-vmss-prod` をそのまま参照するかを決定する必要があった。
 
-`law-library-prod` は ADR-003 でフィーチャー `001-library-book-search` の一部として作成されており、Backend VMSS・DB VM・Application Insights 等のすべての監視データが集約されている。
+`law-library-vmss-prod` は ADR-003 でフィーチャー `001-library-book-search` の一部として作成されており、Backend VMSS・DB VM・Application Insights 等のすべての監視データが集約されている。
 
 #### 決定内容
 
-**SRE Agent は既存の `law-library-prod`（および `appi-library-prod`）をそのまま参照する。新規 Log Analytics Workspace は作成しない。**
+**SRE Agent は既存の `law-library-vmss-prod`（および `appi-library-vmss-prod`）をそのまま参照する。新規 Log Analytics Workspace は作成しない。**
 
 - `sre-agent.bicep` は `logAnalyticsWorkspaceId` と `appInsightsId` をパラメーターとして受け取り、既存リソースの ID を渡す
 - デプロイ前に `az monitor log-analytics workspace show` で既存 LAW の ID を取得してスクリプトに渡す
@@ -791,7 +791,7 @@ SRE Agent が監視データを参照する際、Log Analytics Workspace（LAW�
 
 | 案 | 概要 | 不採用理由 |
 |----|------|----------|
-| 既存 `law-library-prod` を流用（採用） | リソース重複なし。既存データをそのまま活用 | — |
+| 既存 `law-library-vmss-prod` を流用（採用） | リソース重複なし。既存データをそのまま活用 | — |
 | SRE Agent 専用 LAW を新規作成 | データ分離が明確 | 重複コスト。既存データが SRE Agent から参照できなくなりデモ効果が低下 |
 | Azure Monitor ワークスペース（新形式） | 将来の統合形式 | SRE Agent は既存 LAW を直接参照するため不要 |
 
@@ -799,7 +799,7 @@ SRE Agent が監視データを参照する際、Log Analytics Workspace（LAW�
 
 - 既存の VMSS ログ・メトリクス・Application Insights データがそのまま SRE Agent から参照可能
 - 追加コストなし（既存 LAW への書き込みデータ量は変わらない）
-- `rg-sre-shared-prod` 削除後も `law-library-prod` のデータは `rg-library-prod` に保持される
+- `rg-sre-shared-prod` 削除後も `law-library-vmss-prod` のデータは `rg-library-vmss-prod` に保持される
 
 #### 関連ドキュメント
 
@@ -830,7 +830,7 @@ Azure Monitor のメトリクスアラートには「複数条件ルール」（
 | `alert-api-response-static-${env}` | 静的（比較用） | リクエスト応答時間 | Application Insights |
 | `alert-cpu-static-${env}` | 静的（比較用） | Percentage CPU | Backend VMSS |
 
-すべてのルールの通知先は既存の `ag-library-prod` アクショングループとする。ルール定義は `infra/modules/aiops-alert-rules.bicep` にまとめる。
+すべてのルールの通知先は既存の `ag-library-vmss-prod` アクショングループとする。ルール定義は `infra/modules/aiops-alert-rules.bicep` にまとめる。
 
 #### 検討した代替案
 
@@ -854,7 +854,7 @@ Azure Monitor のメトリクスアラートには「複数条件ルール」（
 
 ## ADR-021
 
-### 障害注入スコープを `rg-library-prod` に限定
+### 障害注入スコープを `rg-library-vmss-prod` に限定
 
 **ステータス**: accepted | **日付**: 2026-06-11 | **関連 ADR**: ADR-017
 
@@ -862,13 +862,13 @@ Azure Monitor のメトリクスアラートには「複数条件ルール」（
 
 フィーチャー `002-aiops-sre-agent-demo` の US1・US2・US3・US6 で Azure Chaos Studio を使って障害（VM 停止・CPU pressure・ネットワーク遅延）を注入する。Chaos Studio のターゲットとして登録できるリソースのスコープを決定する必要があった。
 
-デモ環境では `rg-library-prod`（図書館システム本体）と `rg-sre-shared-prod`（SRE Agent）の 2 つの RG が存在する。誤って SRE Agent リソースに障害を注入すると、デモ中の監視・対応機能が失われる。
+デモ環境では `rg-library-vmss-prod`（図書館システム本体）と `rg-sre-shared-prod`（SRE Agent）の 2 つの RG が存在する。誤って SRE Agent リソースに障害を注入すると、デモ中の監視・対応機能が失われる。
 
 #### 決定内容
 
-**Chaos Studio のターゲット登録・実験定義はすべて `rg-library-prod` スコープに限定する。**
+**Chaos Studio のターゲット登録・実験定義はすべて `rg-library-vmss-prod` スコープに限定する。**
 
-- `infra/modules/chaos-studio.bicep` はすべてのターゲットとして `rg-library-prod` 内のリソースのみを指定する
+- `infra/modules/chaos-studio.bicep` はすべてのターゲットとして `rg-library-vmss-prod` 内のリソースのみを指定する
 - `scripts/demo-inject-fault.ps1` は `-Scenario` パラメーターで対象を明示し、実行前に確認プロンプトを表示する
 - `-DryRun` スイッチで実際の障害注入なしに操作内容を確認できるようにする
 - SRE Agent が配置された `rg-sre-shared-prod` は障害注入対象から完全に除外する
@@ -877,7 +877,7 @@ Azure Monitor のメトリクスアラートには「複数条件ルール」（
 
 | 案 | 概要 | 不採用理由 |
 |----|------|----------|
-| `rg-library-prod` 限定（採用） | デモの安全性を確保 | — |
+| `rg-library-vmss-prod` 限定（採用） | デモの安全性を確保 | — |
 | 全 RG を対象 | 柔軟な障害注入が可能 | SRE Agent への誤注入でデモが成立しなくなるリスクが高い |
 | 個別リソース単位でスコープを限定 | 最小権限原則 | Chaos Studio は RG スコープでのターゲット管理が標準的であり、個別指定は管理コストが高い |
 
@@ -885,7 +885,7 @@ Azure Monitor のメトリクスアラートには「複数条件ルール」（
 
 - デモ中に SRE Agent が停止するリスクがなく、クローズドループデモの安全性が確保される
 - `chaos-studio.bicep` の対象リソース名（`vmss-backend-prod`・`vm-db-primary-prod`）はパラメーターとして渡し、Bicep 内でハードコードしない
-- Chaos Studio Contributor ロールは `rg-library-prod` スコープのみに付与する（ADR-018 参照）
+- Chaos Studio Contributor ロールは `rg-library-vmss-prod` スコープのみに付与する（ADR-018 参照）
 
 #### 関連ドキュメント
 

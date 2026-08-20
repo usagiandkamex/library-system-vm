@@ -83,7 +83,7 @@ Chaos Studio 実験は 10 分で自動終了します。手動で停止する場
 
 ```bash
 az rest --method POST \
-  --url "https://management.azure.com/subscriptions/<サブスクリプションID>/resourceGroups/rg-library-prod/providers/Microsoft.Chaos/experiments/exp-backend-cpu-pressure/cancel?api-version=2023-11-01"
+  --url "https://management.azure.com/subscriptions/<サブスクリプションID>/resourceGroups/rg-library-vmss-prod/providers/Microsoft.Chaos/experiments/exp-backend-cpu-pressure/cancel?api-version=2023-11-01"
 ```
 
 ---

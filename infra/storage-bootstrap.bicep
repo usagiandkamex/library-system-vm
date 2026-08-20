@@ -18,7 +18,7 @@ param location string = 'japaneast'
 param env string = 'dev'
 
 resource rg 'Microsoft.Resources/resourceGroups@2023-07-01' = {
-  name: 'rg-library-${env}'
+  name: 'rg-library-vmss-${env}'
   location: location
 }
 

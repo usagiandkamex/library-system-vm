@@ -31,11 +31,11 @@
 
 **⚠️ CRITICAL**: SRE Agent の RBAC 設定が完了するまでアラート・Chaos Studio の動作確認は行わない
 
-- [X] T002 `infra/modules/sre-agent.bicep` を新規作成する（SRE Agent リソース定義：`rg-sre-shared-prod` / `eastus`、マネージドアイデンティティ有効化、`law-library-prod` / `appi-library-prod` のリソース ID を受け取るパラメーター定義、`sreAgentManagedIdentityPrincipalId` と `sreAgentResourceId` を出力）
-- [X] T003 [P] `infra/modules/sre-agent-rbac.bicep` を新規作成する（`rg-library-prod` スコープで Monitoring Reader / Reader / Virtual Machine Contributor を付与、Key Vault スコープで Key Vault Secrets User を付与、`sreAgentPrincipalId` と `keyVaultName` をパラメーターとして受け取る）
-- [X] T004 `infra/deploy-phase3-aiops.ps1` に SRE Agent デプロイステップを追記する（`rg-sre-shared-prod` 作成 → `sre-agent.bicep` デプロイ → プリンシパル ID 取得 → `sre-agent-rbac.bicep` を `rg-library-prod` スコープで実行）
+- [X] T002 `infra/modules/sre-agent.bicep` を新規作成する（SRE Agent リソース定義：`rg-sre-shared-prod` / `eastus`、マネージドアイデンティティ有効化、`law-library-vmss-prod` / `appi-library-vmss-prod` のリソース ID を受け取るパラメーター定義、`sreAgentManagedIdentityPrincipalId` と `sreAgentResourceId` を出力）
+- [X] T003 [P] `infra/modules/sre-agent-rbac.bicep` を新規作成する（`rg-library-vmss-prod` スコープで Monitoring Reader / Reader / Virtual Machine Contributor を付与、Key Vault スコープで Key Vault Secrets User を付与、`sreAgentPrincipalId` と `keyVaultName` をパラメーターとして受け取る）
+- [X] T004 `infra/deploy-phase3-aiops.ps1` に SRE Agent デプロイステップを追記する（`rg-sre-shared-prod` 作成 → `sre-agent.bicep` デプロイ → プリンシパル ID 取得 → `sre-agent-rbac.bicep` を `rg-library-vmss-prod` スコープで実行）
 
-**Checkpoint**: SRE Agent が Azure Portal から `rg-library-prod` のリソースをクエリできることを確認してから次フェーズへ
+**Checkpoint**: SRE Agent が Azure Portal から `rg-library-vmss-prod` のリソースをクエリできることを確認してから次フェーズへ
 
 ---
 
@@ -51,10 +51,10 @@
 
 ### US8 の実装
 
-- [X] T005 [US8] `infra/modules/aiops-alert-rules.bicep` を新規作成する（動的しきい値アラート 2 本：`alert-api-response-dynamic-prod` / `alert-cpu-dynamic-prod`、静的しきい値アラート 2 本：`alert-api-response-static-prod` / `alert-cpu-static-prod`、すべての通知先に `ag-library-prod` を指定、`appInsightsId` / `backendVmssId` / `actionGroupId` をパラメーターとして受け取る）
+- [X] T005 [US8] `infra/modules/aiops-alert-rules.bicep` を新規作成する（動的しきい値アラート 2 本：`alert-api-response-dynamic-prod` / `alert-cpu-dynamic-prod`、静的しきい値アラート 2 本：`alert-api-response-static-prod` / `alert-cpu-static-prod`、すべての通知先に `ag-library-vmss-prod` を指定、`appInsightsId` / `backendVmssId` / `actionGroupId` をパラメーターとして受け取る）
 - [X] T006 [P] [US8] `infra/deploy-phase3-aiops.ps1` に VMSS 標準オートスケーリングルール設定ステップを追記する（`az monitor autoscale create` / `az monitor autoscale rule create` コマンドで `vmss-backend-prod` に CPU > 70% を 5 分持続で +1 インスタンスのルールを設定）
 - [X] T007 [P] [US8] `scripts/demo-spike-load.sh` を新規作成する（`TARGET_URL` / `DURATION_MIN` / `RPS` 環境変数を受け取り、デフォルト RPS=200 で `curl` ループまたは `k6` を実行。スクリプト完了時にリクエスト数・エラー率のサマリーを出力）
-- [X] T008 [US8] `infra/deploy-phase3-aiops.ps1` にアラートルールデプロイステップを追記する（`aiops-alert-rules.bicep` を `rg-library-prod` にデプロイ）
+- [X] T008 [US8] `infra/deploy-phase3-aiops.ps1` にアラートルールデプロイステップを追記する（`aiops-alert-rules.bicep` を `rg-library-vmss-prod` にデプロイ）
 - [ ] T009 [US8] US8 クローズドループを通しで検証する（`demo-spike-load.sh` 実行 → Azure Monitor アラート発報 → SRE Agent インシデント起票 → VMSS スケールアウト実行 → CPU 正常化 → SRE Agent ミティゲートが 10 分以内に完了することを確認し、所要時間を `quickstart.md` のトラブルシューティング表に記録）
 
 **Checkpoint**: US8 クローズドループが 10 分以内に完結することを確認。この時点で **MVP デモ実施可能**
@@ -73,9 +73,9 @@
 
 ### US1 の実装
 
-- [X] T010 [US1] `infra/modules/chaos-studio.bicep` を新規作成する（Service-Direct ターゲット登録：`vmss-backend-prod` インスタンス VM 停止実験 `exp-backend-vm-stop` を定義、スコープは `rg-library-prod` に限定、`backendVmssName` / `dbPrimaryVmName` / `enableAgentBasedFaults` をパラメーターとして受け取る）
+- [X] T010 [US1] `infra/modules/chaos-studio.bicep` を新規作成する（Service-Direct ターゲット登録：`vmss-backend-prod` インスタンス VM 停止実験 `exp-backend-vm-stop` を定義、スコープは `rg-library-vmss-prod` に限定、`backendVmssName` / `dbPrimaryVmName` / `enableAgentBasedFaults` をパラメーターとして受け取る）
 - [X] T011 [P] [US1] `scripts/demo-inject-fault.ps1` を新規作成する（`-Scenario us1-backend-stop` に対応、Chaos Studio API 呼び出しまたは `az vm stop` で 1 インスタンスを停止、実行前に確認プロンプト表示、`-DryRun` スイッチで操作内容のみ表示）
-- [X] T012 [US1] `infra/deploy-phase3-aiops.ps1` に Chaos Studio デプロイステップを追記する（`chaos-studio.bicep` を `rg-library-prod` にデプロイ）
+- [X] T012 [US1] `infra/deploy-phase3-aiops.ps1` に Chaos Studio デプロイステップを追記する（`chaos-studio.bicep` を `rg-library-vmss-prod` にデプロイ）
 - [X] T013 [US1] US1 シナリオを通しで検証する（`demo-inject-fault.ps1 -Scenario us1-backend-stop` 実行 → SRE Agent インシデント起票・RCA サマリー・推奨ランブック表示を 5 分以内に確認、インシデントタイムライン画面をキャプチャして `quickstart.md` に反映）
 
 **Checkpoint**: US1 シナリオが単独で再現可能
@@ -137,7 +137,7 @@
 ### US7 の実装（ポータル手動設定 — Bicep 不要）
 
 - [ ] T020 [US7] SRE Agent ポータルで Teams コネクタを接続する（Builder > Connectors > Microsoft Teams > Connect → 担当チームアカウントで OAuth サインイン → 通知先チャンネル `図書館システム運用` を選択して保存）
-- [ ] T021 [US7] SRE Agent ポータルで Scheduled Task `daily-health-check-library-prod` を登録する（スケジュール: 毎日 23:00 UTC / 実行モード: レビューモード / タスク手順: `rg-library-prod` 内全コンポーネントのヘルス確認・前日比較・Teams 投稿）
+- [ ] T021 [US7] SRE Agent ポータルで Scheduled Task `daily-health-check-library-prod` を登録する（スケジュール: 毎日 23:00 UTC / 実行モード: レビューモード / タスク手順: `rg-library-vmss-prod` 内全コンポーネントのヘルス確認・前日比較・Teams 投稿）
 - [ ] T022 [US7] Scheduled Task を手動で即時実行し Teams チャンネルへの投稿を確認する（全コンポーネントステータス / 直近 24 時間アラート件数 / CPU 平均 / API レスポンスタイム / 推奨アクションが含まれることを確認）
 
 **Checkpoint**: US7 日次 Teams 通知が定刻に自動実行されることを確認
@@ -190,15 +190,15 @@
 
 **ゴール**: SRE Agent のチャットインターフェースで自然言語質問に対し Log Analytics クエリを自動生成・実行して 30 秒以内に回答できることを確認する
 
-**独立テスト**: 「過去 1 時間で最もエラーが多かったコンポーネントは？」と質問し、SRE Agent が `rg-library-prod` の Log Analytics データを参照して正確な回答を 30 秒以内に返すことを確認
+**独立テスト**: 「過去 1 時間で最もエラーが多かったコンポーネントは？」と質問し、SRE Agent が `rg-library-vmss-prod` の Log Analytics データを参照して正確な回答を 30 秒以内に返すことを確認
 
 ### US5 のテスト
 
-- [X] T030a [P] [US5] `tests/e2e/us5-natural-language-test.md` を作成する（SRE Agent チャットで 5 問の質問を順番に実行し、各質問の回答時間・回答精度・Log Analytics データ参照有無を記録するテスト手順書。期待回答例（`rg-library-prod` のリソース名・メトリクス値を含む具体的な回答）と合否判定基準（30 秒以内 / Log Analytics データ参照あり）を含む）
+- [X] T030a [P] [US5] `tests/e2e/us5-natural-language-test.md` を作成する（SRE Agent チャットで 5 問の質問を順番に実行し、各質問の回答時間・回答精度・Log Analytics データ参照有無を記録するテスト手順書。期待回答例（`rg-library-vmss-prod` のリソース名・メトリクス値を含む具体的な回答）と合否判定基準（30 秒以内 / Log Analytics データ参照あり）を含む）
 
 ### US5 の実装
 
-- [ ] T031 [US5] SRE Agent チャットインターフェースで `rg-library-prod` の Log Analytics クエリが正常に実行されることを確認する（quickstart.md の 5 サンプル質問を順に実行し、応答時間と回答精度を記録）
+- [ ] T031 [US5] SRE Agent チャットインターフェースで `rg-library-vmss-prod` の Log Analytics クエリが正常に実行されることを確認する（quickstart.md の 5 サンプル質問を順に実行し、応答時間と回答精度を記録）
 - [X] T032 [P] [US5] `specs/002-aiops-sre-agent-demo/quickstart.md` の US5 デモ手順セクションに 5 問の質問スクリプトと期待回答例を追記する
 
 **Checkpoint**: US5 自然言語照会が 30 秒以内に回答を返すことを確認

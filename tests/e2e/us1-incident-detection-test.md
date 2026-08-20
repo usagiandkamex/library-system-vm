@@ -4,7 +4,7 @@
 **合否基準**: インシデント起票・RCA 表示・推奨ランブック提示が **5 分以内**に完了すること  
 **前提条件**:
 - Phase 1〜4 のデプロイが完了していること（Chaos Studio ターゲット登録済み）
-- SRE Agent が `rg-library-prod` のリソースを認識していること
+- SRE Agent が `rg-library-vmss-prod` のリソースを認識していること
 
 ---
 
@@ -82,7 +82,7 @@ SRE Agent ダッシュボード → インシデント詳細 → **Approve** を
 
 ```powershell
 # 停止したインスタンスを再起動（または VMSS の修復ポリシーで自動回復を確認）
-az vmss start --resource-group rg-library-prod --name vmss-backend-prod --instance-ids <停止したインスタンスID>
+az vmss start --resource-group rg-library-vmss-prod --name vmss-backend-prod --instance-ids <停止したインスタンスID>
 ```
 
 ---

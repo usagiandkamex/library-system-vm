@@ -255,9 +255,9 @@ SRE Agent が Log Analytics クエリを自動生成して実行し、結果を�
 ## 前提条件
 
 - 図書館書籍検索システム（`001-library-book-search`）が Azure Japan East に正常デプロイ済みであること
-- 既存の Log Analytics Workspace（`law-library-prod`）と Application Insights（`appi-library-prod`）が稼働中であること
+- 既存の Log Analytics Workspace（`law-library-vmss-prod`）と Application Insights（`appi-library-vmss-prod`）が稼働中であること
 - **SRE Agent は複数システムで共有する想定のため、図書館システムとは別のリソースグループ（以降 `rg-sre-shared`、最終名称は NEEDS CLARIFICATION）にデプロイすること**
-- SRE Agent は `rg-sre-shared-prod` にデプロイし、`rg-library-prod` に対して Monitoring Reader・Reader・Virtual Machine Contributor・Key Vault Secrets User の各組み込みロールを付与すること
+- SRE Agent は `rg-sre-shared-prod` にデプロイし、`rg-library-vmss-prod` に対して Monitoring Reader・Reader・Virtual Machine Contributor・Key Vault Secrets User の各組み込みロールを付与すること
 - デモ環境は本番データを持たないシードデータのみの構成であること（障害注入の安全性確保）
 - デモ実演者は Azure Portal および SRE Agent ダッシュボードへの読み取り・一部操作権限を持っていること
 - SRE Agent は 2025 年末時点で General Availability または Limited Preview 状態であること（利用可能性の確認が必要）
@@ -278,10 +278,10 @@ SRE Agent が Log Analytics クエリを自動生成して実行し、結果を�
 |---|----------|---------|
 | 1 | SRE Agent 共有 RG 名 | `rg-sre-shared-prod`（同一サブスクリプション内、リージョンは `eastus` 等 SRE Agent 対応リージョン） |
 | 2 | RBAC ロール設計 | 既存組み込みロールを組み合わせて付与（Monitoring Reader / Reader / Virtual Machine Contributor / Key Vault Secrets User） |
-| 3 | Log Analytics Workspace | A案: 既存 `law-library-prod` をそのまま参照（新設なし） |
-| 4 | アラートルール所在 RG | `rg-library-prod`（監視対象リソースと同居） |
-| 5 | インシデント分離方法 | Action Group をシステムごとに分離（`ag-library-prod` を図書館システム専用として使用） |
-| 6 | 障害注入スコープ | `rg-library-prod` に限定 |
+| 3 | Log Analytics Workspace | A案: 既存 `law-library-vmss-prod` をそのまま参照（新設なし） |
+| 4 | アラートルール所在 RG | `rg-library-vmss-prod`（監視対象リソースと同居） |
+| 5 | インシデント分離方法 | Action Group をシステムごとに分離（`ag-library-vmss-prod` を図書館システム専用として使用） |
+| 6 | 障害注入スコープ | `rg-library-vmss-prod` に限定 |
 | 7 | デモ実演者の権限スコープ | 他システムのインシデントが閲覧できる状態を許容（情報分離は不要） |
 | 8 | Teams 通知方式 | SRE Agent のネイティブ Teams コネクタ（Builder > Connectors > Microsoft Teams、OAuth 認証）を使用。Logic Apps / Incoming Webhook 等は不使用 |
 | 9 | US8 横断デモの負荷注入方式 | `demo-spike-load.sh`（US8 専用スパイク負荷）を主演、Chaos Studio CPU pressure をフォールバック手段とする。学習データ蓄積用の `demo-warmup-load.sh` とは分離した別スクリプトとする |

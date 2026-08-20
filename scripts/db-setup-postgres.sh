@@ -16,7 +16,7 @@ set -e
 if [ -n "$1" ]; then
   DB_USER_PASS="$1"
 elif command -v az >/dev/null 2>&1; then
-  KV_NAME=$(az keyvault list --resource-group rg-library-prod --query "[0].name" -o tsv 2>/dev/null || echo "")
+  KV_NAME=$(az keyvault list --resource-group rg-library-vmss-prod --query "[0].name" -o tsv 2>/dev/null || echo "")
   if [ -n "$KV_NAME" ]; then
     DB_USER_PASS=$(az keyvault secret show --vault-name "$KV_NAME" --name db-admin-password --query value -o tsv 2>/dev/null || echo "")
   fi

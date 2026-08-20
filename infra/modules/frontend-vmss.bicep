@@ -42,7 +42,7 @@ resource agwPip 'Microsoft.Network/publicIPAddresses@2023-11-01' = {
 
 // ── Application Gateway（HTTP→HTTPS リダイレクト, FR-010準拠） ──
 resource appGateway 'Microsoft.Network/applicationGateways@2023-11-01' = {
-  name: 'agw-library-${env}'
+  name: 'agw-library-vmss-${env}'
   location: location
   identity: {
     type: 'UserAssigned'
@@ -100,10 +100,10 @@ resource appGateway 'Microsoft.Network/applicationGateways@2023-11-01' = {
           name: 'httpListener'
           properties: {
             frontendIPConfiguration: {
-              id: resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', 'agw-library-${env}', 'appGwPublicFrontendIp')
+              id: resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', 'agw-library-vmss-${env}', 'appGwPublicFrontendIp')
             }
             frontendPort: {
-              id: resourceId('Microsoft.Network/applicationGateways/frontendPorts', 'agw-library-${env}', 'port80')
+              id: resourceId('Microsoft.Network/applicationGateways/frontendPorts', 'agw-library-vmss-${env}', 'port80')
             }
             protocol: 'Http'
           }
@@ -114,14 +114,14 @@ resource appGateway 'Microsoft.Network/applicationGateways@2023-11-01' = {
           name: 'httpsListener'
           properties: {
             frontendIPConfiguration: {
-              id: resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', 'agw-library-${env}', 'appGwPublicFrontendIp')
+              id: resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', 'agw-library-vmss-${env}', 'appGwPublicFrontendIp')
             }
             frontendPort: {
-              id: resourceId('Microsoft.Network/applicationGateways/frontendPorts', 'agw-library-${env}', 'port443')
+              id: resourceId('Microsoft.Network/applicationGateways/frontendPorts', 'agw-library-vmss-${env}', 'port443')
             }
             protocol: 'Https'
             sslCertificate: {
-              id: resourceId('Microsoft.Network/applicationGateways/sslCertificates', 'agw-library-${env}', 'agwTlsCert')
+              id: resourceId('Microsoft.Network/applicationGateways/sslCertificates', 'agw-library-vmss-${env}', 'agwTlsCert')
             }
           }
         }
@@ -133,7 +133,7 @@ resource appGateway 'Microsoft.Network/applicationGateways@2023-11-01' = {
         properties: {
           redirectType: 'Permanent'
           targetListener: {
-            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-${env}', 'httpsListener')
+            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-vmss-${env}', 'httpsListener')
           }
           includePath: true
           includeQueryString: true
@@ -147,10 +147,10 @@ resource appGateway 'Microsoft.Network/applicationGateways@2023-11-01' = {
           ruleType: 'Basic'
           priority: 100
           httpListener: {
-            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-${env}', 'httpListener')
+            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-vmss-${env}', 'httpListener')
           }
           redirectConfiguration: {
-            id: resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', 'agw-library-${env}', 'httpToHttpsRedirect')
+            id: resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', 'agw-library-vmss-${env}', 'httpToHttpsRedirect')
           }
         }
       }
@@ -160,13 +160,13 @@ resource appGateway 'Microsoft.Network/applicationGateways@2023-11-01' = {
           ruleType: 'Basic'
           priority: 200
           httpListener: {
-            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-${env}', 'httpsListener')
+            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-vmss-${env}', 'httpsListener')
           }
           backendAddressPool: {
-            id: resourceId('Microsoft.Network/applicationGateways/backendAddressPools', 'agw-library-${env}', 'frontendVmssPool')
+            id: resourceId('Microsoft.Network/applicationGateways/backendAddressPools', 'agw-library-vmss-${env}', 'frontendVmssPool')
           }
           backendHttpSettings: {
-            id: resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', 'agw-library-${env}', 'httpSetting')
+            id: resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', 'agw-library-vmss-${env}', 'httpSetting')
           }
         }
       }
@@ -177,13 +177,13 @@ resource appGateway 'Microsoft.Network/applicationGateways@2023-11-01' = {
           ruleType: 'Basic'
           priority: 100
           httpListener: {
-            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-${env}', 'httpListener')
+            id: resourceId('Microsoft.Network/applicationGateways/httpListeners', 'agw-library-vmss-${env}', 'httpListener')
           }
           backendAddressPool: {
-            id: resourceId('Microsoft.Network/applicationGateways/backendAddressPools', 'agw-library-${env}', 'frontendVmssPool')
+            id: resourceId('Microsoft.Network/applicationGateways/backendAddressPools', 'agw-library-vmss-${env}', 'frontendVmssPool')
           }
           backendHttpSettings: {
-            id: resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', 'agw-library-${env}', 'httpSetting')
+            id: resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', 'agw-library-vmss-${env}', 'httpSetting')
           }
         }
       }
@@ -252,7 +252,7 @@ resource frontendVmss 'Microsoft.Compute/virtualMachineScaleSets@2023-09-01' = {
                     subnet: { id: frontendSubnetId }
                     applicationGatewayBackendAddressPools: [
                       {
-                        id: resourceId('Microsoft.Network/applicationGateways/backendAddressPools', 'agw-library-${env}', 'frontendVmssPool')
+                        id: resourceId('Microsoft.Network/applicationGateways/backendAddressPools', 'agw-library-vmss-${env}', 'frontendVmssPool')
                       }
                     ]
                   }

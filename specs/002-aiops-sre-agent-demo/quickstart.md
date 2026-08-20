@@ -9,7 +9,7 @@
 
 - 図書館書籍検索システム（`001-library-book-search`）が Azure に正常デプロイ済みであること
   - デプロイ手順: [deploy-guide.md](../../deploy-guide.md) 参照
-  - 既存リソースグループ: `rg-library-prod`
+  - 既存リソースグループ: `rg-library-vmss-prod`
 - Azure CLI にログイン済みで、対象サブスクリプションが選択されていること
 - Bicep CLI がインストール済みであること（`az bicep install` で導入）
 
@@ -40,7 +40,7 @@ az deployment sub create `
 
 > **Note**: `deploy-phase3-aiops.ps1` は以下を順番に実行する。  
 > 1. SRE Agent デプロイ（`rg-sre-shared-prod`）  
-> 2. RBAC ロール割り当て（`rg-library-prod` スコープ）  
+> 2. RBAC ロール割り当て（`rg-library-vmss-prod` スコープ）  
 > 3. 動的・静的しきい値アラートルール作成  
 > 4. VMSS 予測オートスケーリング設定（`ForecastOnly` モード）  
 > 5. Chaos Studio Service-Direct ターゲット登録
@@ -77,7 +77,7 @@ bash scripts/demo-warmup-load.sh
 
 ```powershell
 az deployment group create `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --template-file infra/modules/predictive-autoscale.bicep `
   --parameters backendVmssName=vmss-backend-prod `
                env=prod `
@@ -114,7 +114,7 @@ SRE Agent のネイティブ機能で完結するため、追加の Azure リソ
 3. タスク手順（自然言語）に以下を入力:
 
 ```
-rg-library-prod 内の全コンポーネント（フロントエンド VMSS・バックエンド VMSS・DB VM primary/standby）の
+rg-library-vmss-prod 内の全コンポーネント（フロントエンド VMSS・バックエンド VMSS・DB VM primary/standby）の
 正常性を確認する。過去 24 時間以内の再起動、CPU 使用率が 80% を超えたコンポーネント、または
 エラー率が 1% を超えたサービスを報告する。現在のエラー率を前日平均と比較し、結果を Teams チャネルに投稿する。
 ```
@@ -292,9 +292,9 @@ SRE Agent ダッシュボード → Incidents でインシデントが Mitigated
 ```powershell
 az group delete --name rg-sre-shared-prod --yes --no-wait
 
-# rg-library-prod 内の AIOps 追加リソースを削除
-az monitor metrics alert delete --name alert-api-response-dynamic-prod --resource-group rg-library-prod
-az monitor metrics alert delete --name alert-cpu-dynamic-prod --resource-group rg-library-prod
-az monitor metrics alert delete --name alert-api-response-static-prod --resource-group rg-library-prod
-az monitor metrics alert delete --name alert-cpu-static-prod --resource-group rg-library-prod
+# rg-library-vmss-prod 内の AIOps 追加リソースを削除
+az monitor metrics alert delete --name alert-api-response-dynamic-prod --resource-group rg-library-vmss-prod
+az monitor metrics alert delete --name alert-cpu-dynamic-prod --resource-group rg-library-vmss-prod
+az monitor metrics alert delete --name alert-api-response-static-prod --resource-group rg-library-vmss-prod
+az monitor metrics alert delete --name alert-cpu-static-prod --resource-group rg-library-vmss-prod
 ```

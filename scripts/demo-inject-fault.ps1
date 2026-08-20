@@ -3,7 +3,7 @@
     AIOps / SRE Agent デモ用障害注入スクリプト
 .DESCRIPTION
     Chaos Studio または直接 Azure CLI コマンドでデモシナリオに応じた障害を注入します。
-    ⚠ 障害注入スコープは rg-library-prod に限定されています。
+    ⚠ 障害注入スコープは rg-library-vmss-prod に限定されています。
     ⚠ rg-sre-shared-prod (SRE Agent) への注入は絶対に行わないこと。
 .PARAMETER Scenario
     実行するシナリオを指定します。
@@ -14,7 +14,7 @@
     us6-network-delay     : バックエンド VMSS にネットワーク遅延を注入（US6）
     us8-combined-pressure : CPU + メモリ高負荷を同時注入（US8 E2E デモ用）
 .PARAMETER ResourceGroup
-    障害注入対象のリソースグループ（既定: rg-library-prod）
+    障害注入対象のリソースグループ（既定: rg-library-vmss-prod）
 .PARAMETER DryRun
     実際の障害注入を行わず操作内容のみ表示します
 .EXAMPLE
@@ -27,7 +27,7 @@ param(
     [ValidateSet('us1-backend-stop', 'us2-cpu-pressure', 'us3-db-stop', 'us5-memory-pressure', 'us6-network-delay', 'us8-combined-pressure')]
     [string]$Scenario,
 
-    [string]$ResourceGroup = "rg-library-prod",
+    [string]$ResourceGroup = "rg-library-vmss-prod",
 
     [switch]$DryRun
 )

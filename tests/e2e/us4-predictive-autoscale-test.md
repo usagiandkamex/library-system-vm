@@ -14,7 +14,7 @@
 - [ ] 予測オートスケールが `Enabled` モードで稼働していることを確認:
   ```bash
   az monitor autoscale show \
-    --resource-group rg-library-prod \
+    --resource-group rg-library-vmss-prod \
     --name autoscale-vmss-backend-predictive-prod \
     --query "predictiveAutoscalePolicy.scaleMode" -o tsv
   ```
@@ -30,7 +30,7 @@
 
 ```powershell
 az deployment group create \
-  --resource-group rg-library-prod \
+  --resource-group rg-library-vmss-prod \
   --template-file infra/modules/predictive-autoscale.bicep \
   --parameters backendVmssName=vmss-backend-prod env=prod scaleMode=Enabled
 ```
@@ -107,7 +107,7 @@ bash scripts/demo-spike-load.sh
 
 ```powershell
 az deployment group create \
-  --resource-group rg-library-prod \
+  --resource-group rg-library-vmss-prod \
   --template-file infra/modules/predictive-autoscale.bicep \
   --parameters backendVmssName=vmss-backend-prod env=prod scaleMode=ForecastOnly
 ```

@@ -31,7 +31,7 @@ resource fwMgmtPip 'Microsoft.Network/publicIPAddresses@2023-11-01' = {
 
 // ── Firewall Policy ───────────────────────────────
 resource fwPolicy 'Microsoft.Network/firewallPolicies@2023-11-01' = {
-  name: 'fwpol-library-${env}'
+  name: 'fwpol-library-vmss-${env}'
   location: location
   properties: {
     sku: { tier: 'Standard' }
@@ -168,7 +168,7 @@ resource appRuleCollectionGroup 'Microsoft.Network/firewallPolicies/ruleCollecti
 
 // ── Azure Firewall（Standard SKU） ──────────────
 resource azFirewall 'Microsoft.Network/azureFirewalls@2023-11-01' = {
-  name: 'fw-library-${env}'
+  name: 'fw-library-vmss-${env}'
   location: location
   properties: {
     sku: {

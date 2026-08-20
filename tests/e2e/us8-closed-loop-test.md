@@ -6,7 +6,7 @@
 **前提条件**:
 - Phase 1〜3 のデプロイが完了していること
 - Backend VMSS に標準オートスケール設定（CPU > 70% / 5 分 / +1）が適用済みであること
-- SRE Agent が `rg-library-prod` のリソースを認識していること
+- SRE Agent が `rg-library-vmss-prod` のリソースを認識していること
 
 ---
 
@@ -21,7 +21,7 @@
 
 ```bash
 # 事前確認コマンド
-az vmss show --resource-group rg-library-prod --name vmss-backend-prod \
+az vmss show --resource-group rg-library-vmss-prod --name vmss-backend-prod \
   --query "sku.capacity" -o tsv
 ```
 
@@ -148,7 +148,7 @@ Azure Portal → オートスケール設定 → 詳細設定 → クールダ�
 # demo-spike-load.sh が終了しているか確認（Ctrl+C で強制停止）
 
 # VMSS インスタンス数を元に戻す（スケールインを待つか手動で縮小）
-az vmss scale --resource-group rg-library-prod \
+az vmss scale --resource-group rg-library-vmss-prod \
   --name vmss-backend-prod --new-capacity 2
 ```
 

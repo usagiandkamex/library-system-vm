@@ -82,7 +82,7 @@ Library System VM コンスティテューション準拠確認（`.specify/memo
 |------------|------|------|----------|
 | AGW が TLS 証明書を参照するには UserAssigned Managed Identity が必要 | AGW の KeyVault 証明書参照は SystemAssigned MI では不可（UserAssigned MI のみ） | `id-agw-${env}` UserAssigned MI を `frontend-vmss.bicep` 内に定義し、`identity` ブロックで AGW に付与 | — |
 | AGW UserAssigned MI への Key Vault Secrets User ロールが既存モジュールに存在しなかった | `storage-roles.bicep` はストレージ専用であり Key Vault のロール管理が不足 | `keyvault-roles.bicep` を新規作成（AGW MI + バックエンド VMSS → Key Vault Secrets User）し `main.bicep` に組み込み | — |
-| TLS 証明書の管理方法 | 本番では ACM/DigiCert 等の正式証明書が理想だが、MVP では自己署名証明書で実装を検証 | `New-SelfSignedCertificate`（SAN: `library.example.jp`, `<agw-public-ip>`）で PFX 生成し Key Vault の `agw-tls-cert` としてインポート。証明書 URI は `https://<kv-name>.vault.azure.net/secrets/agw-tls-cert`。IP は `az network public-ip show -g rg-library-prod -n pip-agw-prod --query ipAddress -o tsv`、KV 名は `az keyvault list -g rg-library-prod --query "[0].name" -o tsv` で取得 | — |
+| TLS 証明書の管理方法 | 本番では ACM/DigiCert 等の正式証明書が理想だが、MVP では自己署名証明書で実装を検証 | `New-SelfSignedCertificate`（SAN: `library.example.jp`, `<agw-public-ip>`）で PFX 生成し Key Vault の `agw-tls-cert` としてインポート。証明書 URI は `https://<kv-name>.vault.azure.net/secrets/agw-tls-cert`。IP は `az network public-ip show -g rg-library-vmss-prod -n pip-agw-prod --query ipAddress -o tsv`、KV 名は `az keyvault list -g rg-library-vmss-prod --query "[0].name" -o tsv` で取得 | — |
 
 ### 自主レビュー記録（フルスクラッチ再デプロイ・2026-06-11）
 

@@ -71,7 +71,7 @@
       - [復元手順クイックリファレンス（コピペ用）](#復元手順クイックリファレンスコピペ用)
   - [5. 環境の削除](#5-環境の削除)
     - [5.1 SRE Agent RG の削除](#51-sre-agent-rg-の削除)
-    - [5.2 rg-library-prod 内の AIOps 追加リソースの削除](#52-rg-library-prod-内の-aiops-追加リソースの削除)
+    - [5.2 rg-library-vmss-prod 内の AIOps 追加リソースの削除](#52-rg-library-vmss-prod-内の-aiops-追加リソースの削除)
       - [5.2.1 アラートルールの削除](#521-アラートルールの削除)
       - [5.2.2 VMSS オートスケーリング設定の削除](#522-vmss-オートスケーリング設定の削除)
       - [5.2.3 Chaos Studio ターゲット・実験の削除](#523-chaos-studio-ターゲット実験の削除)
@@ -94,30 +94,30 @@
 
 | コンポーネント | リソース名 | RG / リージョン | 備考 |
 |--------------|-----------|----------------|------|
-| Azure SRE Agent | `sre-agent-library-prod` | `rg-sre-shared-prod` / `eastus2` | Japan East 非対応 |
-| 動的しきい値アラート | `alert-api-response-dynamic-prod` / `alert-cpu-dynamic-prod` | `rg-library-prod` / Japan East | 監視対象: Application Insights・Backend VMSS |
-| 静的しきい値アラート（比較用） | `alert-api-response-static-prod` / `alert-cpu-static-prod` | `rg-library-prod` / Japan East | US6 デモ用比較対象 |
-| VMSS 標準オートスケール | `vmss-backend-prod` に追加設定 | `rg-library-prod` / Japan East | CPU > 70% / 5 分 / +1 インスタンス（US8 用） |
-| VMSS 予測オートスケール | `vmss-backend-prod` に追加設定 | `rg-library-prod` / Japan East | `ForecastOnly` → `Enabled` 段階移行（US4 用） |
-| Chaos Studio | 実験 5 本 | `rg-library-prod` / Japan East | Service-Direct / Agent-Based |
-| SRE Agent RBAC | ロール割り当て 4 種 | `rg-library-prod` / Key Vault スコープ | クロス RG 監視のため |
+| Azure SRE Agent | `sre-agent-library-vmss-prod` | `rg-sre-shared-prod` / `eastus2` | Japan East 非対応 |
+| 動的しきい値アラート | `alert-api-response-dynamic-prod` / `alert-cpu-dynamic-prod` | `rg-library-vmss-prod` / Japan East | 監視対象: Application Insights・Backend VMSS |
+| 静的しきい値アラート（比較用） | `alert-api-response-static-prod` / `alert-cpu-static-prod` | `rg-library-vmss-prod` / Japan East | US6 デモ用比較対象 |
+| VMSS 標準オートスケール | `vmss-backend-prod` に追加設定 | `rg-library-vmss-prod` / Japan East | CPU > 70% / 5 分 / +1 インスタンス（US8 用） |
+| VMSS 予測オートスケール | `vmss-backend-prod` に追加設定 | `rg-library-vmss-prod` / Japan East | `ForecastOnly` → `Enabled` 段階移行（US4 用） |
+| Chaos Studio | 実験 5 本 | `rg-library-vmss-prod` / Japan East | Service-Direct / Agent-Based |
+| SRE Agent RBAC | ロール割り当て 4 種 | `rg-library-vmss-prod` / Key Vault スコープ | クロス RG 監視のため |
 
 ### 1.2 デモ環境アーキテクチャ
 
 ```
 ┌─────────────────── rg-sre-shared-prod (eastus2) ─────────────────────┐
 │  Azure SRE Agent                                                       │
-│    - Managed Identity → クロス RG RBAC → rg-library-prod を監視        │
+│    - Managed Identity → クロス RG RBAC → rg-library-vmss-prod を監視        │
 │    - Teams コネクタ（OAuth）: 日次ヘルスレポート自動投稿               │
 │    - Scheduled Tasks: 毎日 23:00 UTC（= 翌 08:00 JST）自動実行         │
 └───────────────────────────────────┬──────────────────────────────────┘
                     監視・制御（クロス RG RBAC）
                                     ↓
-┌─────────────────── rg-library-prod (Japan East) ─────────────────────┐
+┌─────────────────── rg-library-vmss-prod (Japan East) ─────────────────────┐
 │  Azure Monitor                                                         │
 │    - 動的しきい値アラート × 3（レスポンスタイム / CPU / メモリ）               │
 │    - 静的しきい値アラート × 3（比較用）                                 │
-│    - Action Group: ag-library-prod → SRE Agent 通知                   │
+│    - Action Group: ag-library-vmss-prod → SRE Agent 通知                   │
 │                                                                         │
 │  vmss-backend-prod                                                      │
 │    - 標準オートスケール（CPU > 70% / 5 分 / +1）← US8 クローズドループ │
@@ -130,7 +130,7 @@
 │    - exp-api-network-delay      （Agent-Based: US6）                  │
 │    - exp-db-primary-stop        （Service-Direct: US3）               │
 │                                                                         │
-│  law-library-prod / appi-library-prod（既存・変更なし）                │
+│  law-library-vmss-prod / appi-library-vmss-prod（既存・変更なし）                │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -168,25 +168,25 @@
 |--------|---------|------|
 | Contributor | サブスクリプション | SRE Agent RG 作成・リソース管理 |
 | User Access Administrator | サブスクリプション | SRE Agent への RBAC 割り当て |
-| Chaos Studio Contributor | `rg-library-prod` | Chaos Studio ターゲット登録 |
+| Chaos Studio Contributor | `rg-library-vmss-prod` | Chaos Studio ターゲット登録 |
 
 ### 2.3 既存リソースの確認
 
 ```powershell
 # 図書館システムが稼働していること
-az group show --name rg-library-prod --query "properties.provisioningState" -o tsv
+az group show --name rg-library-vmss-prod --query "properties.provisioningState" -o tsv
 # → Succeeded
 
 # 必要な既存リソースが存在すること
-$rg = "rg-library-prod"
+$rg = "rg-library-vmss-prod"
 az monitor log-analytics workspace list --resource-group $rg --query "[].name" -o tsv
-# → law-library-prod
+# → law-library-vmss-prod
 
-az monitor app-insights component show --app appi-library-prod --resource-group $rg --query "appId" -o tsv
+az monitor app-insights component show --app appi-library-vmss-prod --resource-group $rg --query "appId" -o tsv
 # → (Application Insights のアプリ ID が表示されること)
 
-az monitor action-group list --resource-group $rg --query "[?name=='ag-library-prod'].name" -o tsv
-# → ag-library-prod
+az monitor action-group list --resource-group $rg --query "[?name=='ag-library-vmss-prod'].name" -o tsv
+# → ag-library-vmss-prod
 ```
 
 ### 2.4 リソースプロバイダーの確認
@@ -241,15 +241,15 @@ az group create --name $sreRg --location $sreLocation
 #### 3.3.2 既存リソースの ID を取得
 
 ```powershell
-$rg = "rg-library-prod"
+$rg = "rg-library-vmss-prod"
 
 $lawId  = az monitor log-analytics workspace show `
-  --workspace-name law-library-prod `
+  --workspace-name law-library-vmss-prod `
   --resource-group $rg `
   --query "id" -o tsv
 
 $appiId = az monitor app-insights component show `
-  --app appi-library-prod `
+  --app appi-library-vmss-prod `
   --resource-group $rg `
   --query "id" -o tsv
 
@@ -275,14 +275,14 @@ Write-Host "KV Name: $kvName"
    |------|-----|
    | サブスクリプション | `<YOUR_SUBSCRIPTION_ID>` |
    | リソースグループ | `rg-sre-shared-prod` |
-   | 名前 | `sre-agent-library-prod` |
+   | 名前 | `sre-agent-library-vmss-prod` |
    | リージョン | `East US 2`（Japan East は非対応） |
 
 5. **ID（Identity）** タブ: **System assigned managed identity** を有効にする
-6. **スコープ（Scope / Resources）** タブ: 監視対象として `rg-library-prod` を追加
+6. **スコープ（Scope / Resources）** タブ: 監視対象として `rg-library-vmss-prod` を追加
 7. **データコネクタ** タブ:
-   - `law-library-prod`（Log Analytics Workspace）を追加
-   - `appi-library-prod`（Application Insights）を追加
+   - `law-library-vmss-prod`（Log Analytics Workspace）を追加
+   - `appi-library-vmss-prod`（Application Insights）を追加
 8. **Review + Create** → **Create** をクリック
 
 > デプロイ完了後（約 2〜5 分）:
@@ -292,14 +292,14 @@ Write-Host "KV Name: $kvName"
 # CLI で自動取得する場合（推奨）:
 $srePrincipalId = az resource show `
   --resource-group rg-sre-shared-prod `
-  --name sre-agent-library-prod `
+  --name sre-agent-library-vmss-prod `
   --resource-type "Microsoft.App/agents" `
   --query "identity.principalId" -o tsv
 Write-Host "SRE Agent Principal ID: $srePrincipalId"
 ```
 
-> **補足 — Portal での確認方法**: `rg-sre-shared-prod` → `sre-agent-library-prod` → 左メニュー **設定 > ID（マネージド ID）** → **システム割り当て済み** タブ → **オブジェクト（プリンシパル）ID** の値。  
-> **注意**: `rg-sre-shared-prod` には User Assigned MSI（`sre-agent-library-prod-xxxxxxxx`）も表示されますが、RBAC に使うのは SRE Agent リソース本体の **System Assigned** の principalId です（User Assigned のオブジェクト ID とは異なります）。
+> **補足 — Portal での確認方法**: `rg-sre-shared-prod` → `sre-agent-library-vmss-prod` → 左メニュー **設定 > ID（マネージド ID）** → **システム割り当て済み** タブ → **オブジェクト（プリンシパル）ID** の値。  
+> **注意**: `rg-sre-shared-prod` には User Assigned MSI（`sre-agent-library-vmss-prod-xxxxxxxx`）も表示されますが、RBAC に使うのは SRE Agent リソース本体の **System Assigned** の principalId です（User Assigned のオブジェクト ID とは異なります）。
 
 #### 3.3.4 RBAC ロール割り当て（クロス RG）
 
@@ -316,7 +316,7 @@ az deployment group create `
 
 #### 3.3.5 Phase 2 完了確認
 
-Azure Portal → `rg-sre-shared-prod` → SRE Agent リソース → **ポータルを開く** → 左サイドバーの「Resources」で `rg-library-prod` 内のリソースが表示されることを確認。
+Azure Portal → `rg-sre-shared-prod` → SRE Agent リソース → **ポータルを開く** → 左サイドバーの「Resources」で `rg-library-vmss-prod` 内のリソースが表示されることを確認。
 
 ---
 
@@ -334,12 +334,12 @@ $backendVmssId = az vmss show `
 
 $agId = az monitor action-group show `
   --resource-group $rg `
-  --name ag-library-prod `
+  --name ag-library-vmss-prod `
   --query "id" -o tsv
 
 $lawId = az monitor log-analytics workspace show `
   --resource-group $rg `
-  --workspace-name law-library-prod `
+  --workspace-name law-library-vmss-prod `
   --query "id" -o tsv
 
 Write-Host "Backend VMSS ID: $backendVmssId"
@@ -410,7 +410,7 @@ az monitor autoscale list --resource-group $rg --query "[].name" -o table
 ### 3.5 Phase 4: Chaos Studio ターゲット・実験登録
 
 > **対応タスク**: T010 → T012  
-> **⚠️ 注意**: 障害注入スコープは `rg-library-prod` に限定すること（他 RG への適用禁止）
+> **⚠️ 注意**: 障害注入スコープは `rg-library-vmss-prod` に限定すること（他 RG への適用禁止）
 
 #### 3.5.1 Chaos Studio のデプロイ
 
@@ -463,7 +463,7 @@ Write-Host "Chaos Agent MSI を Backend VMSS に割り当て完了"
 
 #### 3.5.2 Phase 4 完了確認
 
-Azure Portal → `rg-library-prod` → Chaos Studio で以下の実験が登録されていることを確認:
+Azure Portal → `rg-library-vmss-prod` → Chaos Studio で以下の実験が登録されていることを確認:
 
 | 実験名 | タイプ | 対象 | 用途 |
 |--------|--------|------|------|
@@ -546,14 +546,14 @@ Custom Agent の作成時に Teams 通知ツールを割り当てられるよう
     | 項目 | 設定値 |
     |------|-------|
     | Name | `incident-responder-library-prod` |
-    | Handoff Description | `rg-library-prod の Azure Monitor インシデントを調査し、対応案の提示と入力待ち通知を行う` |
+    | Handoff Description | `rg-library-vmss-prod の Azure Monitor インシデントを調査し、対応案の提示と入力待ち通知を行う` |
 
   8. Teams で投稿先チャネルを開き、**「チャネルへのリンクを取得」**からチャネルURLをコピーする
   9. **Instructions** に以下を貼り付け、`<...>` の2箇所を実際の投稿先に置き換える:
 
     ```text
     ## 役割
-    Azure Monitor から受信した rg-library-prod のインシデントを調査し、根本原因、影響範囲、推奨アクションを日本語で報告する。
+    Azure Monitor から受信した rg-library-vmss-prod のインシデントを調査し、根本原因、影響範囲、推奨アクションを日本語で報告する。
 
     ## Teams 投稿先
     - チャネル名: <投稿先のチーム名 / チャネル名>
@@ -615,7 +615,7 @@ Custom Agent の作成時に Teams 通知ツールを割り当てられるよう
 #### 3.6.3 Log Analytics Workspace コネクタの設定（RCA 精度向上）
 
 > **効果**: Log Analytics ワークスペースを接続することで、SRE Agent がメトリクス・ログを参照し、CPU スパイクの根本原因を「スレッド枯渇」「DB 接続タイムアウト」層までドリルダウンできます。  
-> **注意**: 保存時に SRE Agent の Managed Identity に `Log Analytics Reader` ロールが `rg-library-prod` スコープで自動付与されます。
+> **注意**: 保存時に SRE Agent の Managed Identity に `Log Analytics Reader` ロールが `rg-library-vmss-prod` スコープで自動付与されます。
 
 **ステップ 1: Configure logging provider を開く**
 
@@ -634,10 +634,10 @@ Custom Agent の作成時に Teams 通知ツールを割り当てられるよう
    |------|-------|
    | 名前 | `connector-log-law`（任意） |
    | サブスクリプション | `MCAPS-Hybrid-REQ-145158-2026-tkameda` |
-   | リソース グループ | `rg-library-prod` |
-   | Log Analytics workspace | `law-library-prod` |
+   | リソース グループ | `rg-library-vmss-prod` |
+   | Log Analytics workspace | `law-library-vmss-prod` |
 
-5. ワークスペース選択後、入力欄の下に **`law-library-prod`（`rg-library-prod · b7cf3ade`）** が緑色チェックで表示されることを確認
+5. ワークスペース選択後、入力欄の下に **`law-library-vmss-prod`（`rg-library-vmss-prod · b7cf3ade`）** が緑色チェックで表示されることを確認
 6. **「次へ」** をクリック
 
 **ステップ 4: 確認と追加**
@@ -717,10 +717,10 @@ Custom Agent の作成時に Teams 通知ツールを割り当てられるよう
 3. Task instructions（自然言語）に以下を入力:
 
 ```
-# rg-library-prod 環境ヘルスチェックエージェント
+# rg-library-vmss-prod 環境ヘルスチェックエージェント
 
 ## ゴール
-リソースグループ `rg-library-prod` 内の全コンポーネントの稼働状態を包括的に診断し、異常を検出・報告する。
+リソースグループ `rg-library-vmss-prod` 内の全コンポーネントの稼働状態を包括的に診断し、異常を検出・報告する。
 
 ## 対象コンポーネント
 - フロントエンド VMSS
@@ -865,7 +865,7 @@ Write-Host "タスクスケジューラへの登録完了（2 時間ごとに自
 cd (git rev-parse --show-toplevel)
 cd infra
 az deployment group create `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --template-file modules/predictive-autoscale.bicep `
   --parameters backendVmssName=vmss-backend-prod `
                location=japaneast `
@@ -911,7 +911,7 @@ az deployment group create `
 **デモ緊急停止時（stress-ng を即時終了）**:
 
 ```powershell
-$rg   = "rg-library-prod"
+$rg   = "rg-library-vmss-prod"
 $vmss = "vmss-backend-prod"
 $ids  = (az vmss list-instances -g $rg -n $vmss --query "[].instanceId" -o tsv) -split "`n" |
         Where-Object { $_ -match '^\d+$' }
@@ -1035,7 +1035,7 @@ SRE Agent ポータル → **Chat** で以下の質問を順番に試す:
 「直近のアラートの原因と対応状況を教えて」
 「書籍検索が遅い原因を調査して」
 「過去 1 時間で最もエラーが多かったコンポーネントは？」
-「rg-library-prod の過去 7 日間のインシデント件数と平均解消時間を教えて」
+「rg-library-vmss-prod の過去 7 日間のインシデント件数と平均解消時間を教えて」
 ```
 
 確認ポイント:
@@ -1096,7 +1096,7 @@ SRE Agent ポータル → **Chat** で以下の質問を順番に試す:
 #### ステップ 0: 現状確認
 
 ```powershell
-$rg = "rg-library-prod"
+$rg = "rg-library-vmss-prod"
 
 # DB VM の電源状態（2 台を名前付きで一覧表示）
 Write-Host "`n=== DB VM ===" -ForegroundColor Cyan
@@ -1118,7 +1118,7 @@ az vmss list-instances -g $rg -n vmss-frontend-prod --expand instanceView `
 
 # Application Gateway の状態
 Write-Host "`n=== Application Gateway ===" -ForegroundColor Cyan
-az network application-gateway show -g $rg -n agw-library-prod `
+az network application-gateway show -g $rg -n agw-library-vmss-prod `
   --query "{resourceName:name, currentState:operationalState}" -o table 2>&1
 ```
 
@@ -1140,7 +1140,7 @@ az network application-gateway show -g $rg -n agw-library-prod `
 既に 11 分経過している場合はスキップしてください。
 
 ```powershell
-$rg   = "rg-library-prod"
+$rg   = "rg-library-vmss-prod"
 $vmss = "vmss-backend-prod"
 $ids  = az vmss list-instances -g $rg -n $vmss --query "[].instanceId" -o tsv 2>&1
 
@@ -1163,7 +1163,7 @@ foreach ($id in ($ids -split "`n" | Where-Object { $_ -match '^\d+$' })) {
 > クールダウン PT10M・スケールイン閾値 CPU<30% の設定では自動回復に 80 分以上かかるため、手動スケールダウンが必要です。
 
 ```powershell
-$rg   = "rg-library-prod"
+$rg   = "rg-library-vmss-prod"
 $vmss = "vmss-backend-prod"
 
 # 現在のインスタンス数確認
@@ -1188,7 +1188,7 @@ Chaos Studio の実験、手動停止、または **MCAPS 自動停止**（毎�
 **3-1. DB VM の起動**
 
 ```powershell
-$rg = "rg-library-prod"
+$rg = "rg-library-vmss-prod"
 
 # DB primary / replica を起動（並列で送信）
 az vm start -g $rg -n vm-db-primary-prod --no-wait 2>&1
@@ -1204,7 +1204,7 @@ az vm show -g $rg -n vm-db-replica-prod  -d --query "{name:name, power:powerStat
 **3-2. backend VMSS の起動**
 
 ```powershell
-$rg   = "rg-library-prod"
+$rg   = "rg-library-vmss-prod"
 $vmss = "vmss-backend-prod"
 $ids  = az vmss list-instances -g $rg -n $vmss --query "[].instanceId" -o tsv 2>&1
 
@@ -1217,7 +1217,7 @@ Write-Host "backend VMSS 起動コマンド送信完了。"
 **3-3. frontend VMSS の起動**
 
 ```powershell
-$rg   = "rg-library-prod"
+$rg   = "rg-library-vmss-prod"
 $vmss = "vmss-frontend-prod"
 $ids  = az vmss list-instances -g $rg -n $vmss --query "[].instanceId" -o tsv 2>&1
 
@@ -1235,15 +1235,15 @@ Write-Host "frontend VMSS 起動コマンド送信完了。VM running になる�
 起動には **3〜5 分**かかります。
 
 ```powershell
-$rg = "rg-library-prod"
+$rg = "rg-library-vmss-prod"
 
-$agwState = az network application-gateway show -g $rg -n agw-library-prod `
+$agwState = az network application-gateway show -g $rg -n agw-library-vmss-prod `
     --query "operationalState" -o tsv 2>&1
 Write-Host "現在の AGW 状態: $agwState"
 
 if ($agwState -ne "Running") {
     Write-Host "AGW を起動中...（3〜5 分かかります）"
-    az network application-gateway start -g $rg -n agw-library-prod 2>&1
+    az network application-gateway start -g $rg -n agw-library-vmss-prod 2>&1
     Write-Host "AGW 起動完了"
 } else {
     Write-Host "AGW は既に Running です（スキップ）"
@@ -1258,7 +1258,7 @@ if ($agwState -ne "Running") {
 サービス名は `library-app`（systemd ユニット: `/etc/systemd/system/library-app.service`）です。
 
 ```powershell
-$rg   = "rg-library-prod"
+$rg   = "rg-library-vmss-prod"
 $vmss = "vmss-backend-prod"
 
 # アプリ状態確認（1 台目のインスタンスで確認）
@@ -1288,11 +1288,11 @@ foreach ($id in ($ids -split "`n" | Where-Object { $_ -match '^\d+$' })) {
 #### ステップ 6: 復元完了確認
 
 ```powershell
-$rg = "rg-library-prod"
+$rg = "rg-library-vmss-prod"
 
 # AGW バックエンドヘルス確認
 az network application-gateway show-backend-health `
-    -g $rg -n agw-library-prod `
+    -g $rg -n agw-library-vmss-prod `
     --query "backendAddressPools[0].backendHttpSettingsCollection[0].servers[].{addr:address, health:health}" `
     -o table 2>&1
 
@@ -1313,7 +1313,7 @@ Invoke-RestMethod -Uri "https://$agwIp/api/actuator/health" -SkipCertificateChec
 ```powershell
 # 一括復元スクリプト（デモ当日の朝・デモ後に毎回実行）
 # ⚠️ MCAPS 自動停止（毎晩 00:50 JST）により全リソースが停止します
-$rg = "rg-library-prod"
+$rg = "rg-library-vmss-prod"
 
 # 1. DB VM 起動（Spring Boot の起動前に DB が必要なため最初に実施）
 az vm start -g $rg -n vm-db-primary-prod --no-wait 2>&1
@@ -1338,23 +1338,23 @@ az vmss start -g $rg -n vmss-frontend-prod `
 Write-Host "[3/5] frontend VMSS 起動中..."
 
 # 5. AGW 起動（Stopped の場合のみ）
-$s = az network application-gateway show -g $rg -n agw-library-prod --query "operationalState" -o tsv 2>&1
+$s = az network application-gateway show -g $rg -n agw-library-vmss-prod --query "operationalState" -o tsv 2>&1
 if ($s -ne "Running") {
     Write-Host "[4/5] AGW 起動中...（3〜5 分かかります）"
-    az network application-gateway start -g $rg -n agw-library-prod 2>&1
+    az network application-gateway start -g $rg -n agw-library-vmss-prod 2>&1
 } else {
     Write-Host "[4/5] AGW は既に Running（スキップ）"
 }
 
 Write-Host "[5/5] 復元コマンド送信完了。3〜5 分後に全コンポーネントが正常状態に戻ります。"
-Write-Host "確認: az network application-gateway show-backend-health -g $rg -n agw-library-prod --query 'backendAddressPools[0].backendHttpSettingsCollection[0].servers[].{addr:address, health:health}' -o table"
+Write-Host "確認: az network application-gateway show-backend-health -g $rg -n agw-library-vmss-prod --query 'backendAddressPools[0].backendHttpSettingsCollection[0].servers[].{addr:address, health:health}' -o table"
 ```
 
 ---
 
 ## 5. 環境の削除
 
-> **注意**: SRE Agent 関連リソースのみ削除します。図書館書籍検索システム本体（`rg-library-prod`）は削除しません。
+> **注意**: SRE Agent 関連リソースのみ削除します。図書館書籍検索システム本体（`rg-library-vmss-prod`）は削除しません。
 
 ### 5.1 SRE Agent RG の削除
 
@@ -1365,14 +1365,14 @@ az group delete --name rg-sre-shared-prod --yes --no-wait
 Write-Host "rg-sre-shared-prod の削除を開始しました（非同期）"
 ```
 
-### 5.2 rg-library-prod 内の AIOps 追加リソースの削除
+### 5.2 rg-library-vmss-prod 内の AIOps 追加リソースの削除
 
 > **最初に一度だけ実行** — 以降の 5.2.x コマンドはすべてこの変数を使います。
 
 ```powershell
 # ── 共通変数 ──────────────────────────────────────────────
 $subscriptionId = (az account show --query id -o tsv)
-$rg             = "rg-library-prod"
+$rg             = "rg-library-vmss-prod"
 Write-Host "Subscription : $subscriptionId"
 Write-Host "Resource Group: $rg"
 ```
@@ -1449,8 +1449,8 @@ az role assignment delete `
 az group show --name rg-sre-shared-prod 2>&1
 # → (error) could not be found
 
-# rg-library-prod にアラートルールが残っていないこと
-az monitor metrics alert list --resource-group rg-library-prod --query "[].name" -o table
+# rg-library-vmss-prod にアラートルールが残っていないこと
+az monitor metrics alert list --resource-group rg-library-vmss-prod --query "[].name" -o table
 # → 空またはデモ追加分以外のアラートのみ表示
 ```
 
@@ -1462,14 +1462,14 @@ az monitor metrics alert list --resource-group rg-library-prod --query "[].name"
 |------|------|------|
 | 動的しきい値アラートが発報されない | 学習データ不足（3 日 / 30 サンプル未満） | Section 3.7.2 のウォームアップスクリプトを数日間実行してデータを蓄積する |
 | 予測スケーリンググラフが Azure Portal に表示されない | 7 日未満のデータ | 引き続き Section 3.7.2 のウォームアップを継続し蓄積を待つ |
-| SRE Agent が `rg-library-prod` のリソースを認識しない | RBAC ロール未付与 / プロパゲート遅延 | `sre-agent-rbac.bicep` を再実行。反映まで最大 30 分かかることがある |
+| SRE Agent が `rg-library-vmss-prod` のリソースを認識しない | RBAC ロール未付与 / プロパゲート遅延 | `sre-agent-rbac.bicep` を再実行。反映まで最大 30 分かかることがある |
 | SRE Agent ポータルが開けない | SRE Agent リソースのプロビジョニング未完了 | Azure Portal でデプロイ状態が Succeeded になるまで待機（最大 10 分） |
 | Chaos Studio 実験が失敗する（ターゲット未登録エラー） | `chaos-studio.bicep` のデプロイ未完了 | Azure Portal → Chaos Studio → ターゲット管理 で対象リソースのターゲット登録状態を確認 |
 | Agent-Based Faults（CPU pressure / Network Delay）が失敗 | Chaos Agent 拡張機能がインストールされていない | `enableAgentBasedFaults=true` で `chaos-studio.bicep` を再デプロイ |
 | ChaosLinuxAgent が `NotReady/-1` のまま変わらない | Ubuntu 22.04 に libssl1.1 が存在しない（ChaosLinuxAgent 1.0.x は Ubuntu 20.04 向けビルド） | `chaos-studio.bicep` の `InstallLibssl11` CustomScript が実行されているか確認。`az vmss get-instance-view` で `InstallLibssl11: ProvisioningState/succeeded` を確認すること |
 | ChaosAgent ログに `No auth identity found. auth.msi.clientid or auth.cert.subject required` が出る | `chaos-studio.bicep` の settings キー名が古い（`managedIdentityClientId` など） | settings に `'auth.msi.clientid'` キーが設定されていることを確認（ChaosLinuxAgent 1.0.449 以降で必須） |
-| ChaosAgent ログに `Failed to fetch msi token` が出る | Backend VMSS に `id-chaos-agent-prod` が割り当てられていない | `az vmss identity assign --resource-group rg-library-prod --name vmss-backend-prod --identities $(az identity show -g rg-library-prod -n id-chaos-agent-prod --query "id" -o tsv)` で再割り当て |
-| 実験実行時に `Unable to find healthy agents for target Instances: X,Y` が出る | `backendVmssInstanceIds` に存在しないインスタンス ID が指定されている | `az vmss list-instances -g rg-library-prod -n vmss-backend-prod --query "[].instanceId"` で現在の ID を確認し、`chaos-studio.bicep` を `backendVmssInstanceIds=[X,Y]` で再デプロイ |
+| ChaosAgent ログに `Failed to fetch msi token` が出る | Backend VMSS に `id-chaos-agent-prod` が割り当てられていない | `az vmss identity assign --resource-group rg-library-vmss-prod --name vmss-backend-prod --identities $(az identity show -g rg-library-vmss-prod -n id-chaos-agent-prod --query "id" -o tsv)` で再割り当て |
+| 実験実行時に `Unable to find healthy agents for target Instances: X,Y` が出る | `backendVmssInstanceIds` に存在しないインスタンス ID が指定されている | `az vmss list-instances -g rg-library-vmss-prod -n vmss-backend-prod --query "[].instanceId"` で現在の ID を確認し、`chaos-studio.bicep` を `backendVmssInstanceIds=[X,Y]` で再デプロイ |
 | Section 4.1 スパイク負荷実行後も CPU が上がらない | run-command の実行エラー、または yes プロセスが起動していない | `az vmss run-command invoke ... --scripts "ps aux \| grep yes"` でプロセス稼働を確認。失敗時は `demo-inject-fault.ps1 -Scenario us2-cpu-pressure` でフォールバック |
 | Teams にメッセージが届かない | Teams コネクタの OAuth トークン切れ | SRE Agent ポータル → Connectors → Microsoft Teams → 再認証（Reconnect） |
 | US8 で 10 分以内にクローズドループが完結しない | VMSS スケールアウトに時間がかかっている | オートスケールの冷却時間を短縮（Azure Portal → オートスケール → 詳細設定 → クールダウン: 60s） |
@@ -1488,25 +1488,25 @@ az monitor metrics alert list --resource-group rg-library-prod --query "[].name"
 | リソース | 種別 | RG | リージョン |
 |---------|------|-----|----------|
 | `rg-sre-shared-prod` | Resource Group | — | `eastus2` |
-| `sre-agent-library-prod` | SRE Agent | `rg-sre-shared-prod` | `eastus2` |
-| `id-chaos-agent-prod` | User-Assigned Managed Identity | `rg-library-prod` | Japan East |
-| `alert-api-response-dynamic-prod` | Metric Alert | `rg-library-prod` | Japan East |
-| `alert-cpu-dynamic-prod` | Metric Alert | `rg-library-prod` | Japan East |
-| `alert-api-response-static-prod` | Metric Alert | `rg-library-prod` | Japan East |
-| `alert-cpu-static-prod` | Metric Alert | `rg-library-prod` | Japan East |
-| `autoscale-vmss-backend-prod` | Autoscale | `rg-library-prod` | Japan East |
-| `exp-backend-vm-stop-prod` | Chaos Experiment | `rg-library-prod` | Japan East |
-| `exp-backend-cpu-pressure-prod` | Chaos Experiment | `rg-library-prod` | Japan East |
-| `exp-api-network-delay-prod` | Chaos Experiment | `rg-library-prod` | Japan East |
-| `exp-db-primary-stop-prod` | Chaos Experiment | `rg-library-prod` | Japan East |
+| `sre-agent-library-vmss-prod` | SRE Agent | `rg-sre-shared-prod` | `eastus2` |
+| `id-chaos-agent-prod` | User-Assigned Managed Identity | `rg-library-vmss-prod` | Japan East |
+| `alert-api-response-dynamic-prod` | Metric Alert | `rg-library-vmss-prod` | Japan East |
+| `alert-cpu-dynamic-prod` | Metric Alert | `rg-library-vmss-prod` | Japan East |
+| `alert-api-response-static-prod` | Metric Alert | `rg-library-vmss-prod` | Japan East |
+| `alert-cpu-static-prod` | Metric Alert | `rg-library-vmss-prod` | Japan East |
+| `autoscale-vmss-backend-prod` | Autoscale | `rg-library-vmss-prod` | Japan East |
+| `exp-backend-vm-stop-prod` | Chaos Experiment | `rg-library-vmss-prod` | Japan East |
+| `exp-backend-cpu-pressure-prod` | Chaos Experiment | `rg-library-vmss-prod` | Japan East |
+| `exp-api-network-delay-prod` | Chaos Experiment | `rg-library-vmss-prod` | Japan East |
+| `exp-db-primary-stop-prod` | Chaos Experiment | `rg-library-vmss-prod` | Japan East |
 
 ### 7.2 SRE Agent RBAC ロール割り当て一覧
 
 | ロール | スコープ | 用途 |
 |-------|---------|------|
-| Monitoring Reader | `rg-library-prod` | ログ・メトリクス読み取り |
-| Reader | `rg-library-prod` | リソース一覧・状態参照 |
-| Virtual Machine Contributor | `rg-library-prod` | VM / VMSS 操作（インシデント自動修復用） |
+| Monitoring Reader | `rg-library-vmss-prod` | ログ・メトリクス読み取り |
+| Reader | `rg-library-vmss-prod` | リソース一覧・状態参照 |
+| Virtual Machine Contributor | `rg-library-vmss-prod` | VM / VMSS 操作（インシデント自動修復用） |
 | Key Vault Secrets User | Key Vault スコープ | 接続文字列等のシークレット参照 |
 
 ### 7.3 デモシナリオ早見表

@@ -18,10 +18,10 @@ param env string
 @description('監視対象リソースグループ名')
 param targetResourceGroupName string
 
-@description('law-library-prod の Azure リソース ID')
+@description('law-library-vmss-prod の Azure リソース ID')
 param logAnalyticsWorkspaceId string
 
-@description('appi-library-prod の Azure リソース ID')
+@description('appi-library-vmss-prod の Azure リソース ID')
 param appInsightsId string
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -30,7 +30,7 @@ param appInsightsId string
 //       更新してください。以下は 2026-06-11 時点のプレースホルダーです。
 // ────────────────────────────────────────────────────────────────────────────
 resource sreAgent 'Microsoft.SREAgent/agents@2025-12-01' = {
-  name: 'sre-agent-library-${env}'
+  name: 'sre-agent-library-vmss-${env}'
   location: location
   identity: {
     type: 'SystemAssigned'
@@ -50,7 +50,7 @@ resource sreAgent 'Microsoft.SREAgent/agents@2025-12-01' = {
       }
     ]
     displayName: 'Library System SRE Agent (${env})'
-    description: '図書館書籍検索システム (rg-library-prod) の自律監視・インシデント対応'
+    description: '図書館書籍検索システム (rg-library-vmss-prod) の自律監視・インシデント対応'
   }
 }
 

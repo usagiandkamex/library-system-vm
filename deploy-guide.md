@@ -204,12 +204,12 @@ az deployment sub create `
 
 # ストレージアカウント名を取得
 $StorageAccountName = az storage account list `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --query "[0].name" -o tsv
 
 # 現在のユーザーに Storage Blob Data Contributor を付与
 $StorageId = az storage account show `
-  --name $StorageAccountName --resource-group rg-library-prod `
+  --name $StorageAccountName --resource-group rg-library-vmss-prod `
   --query "id" -o tsv
 $UserId = az ad signed-in-user show --query "id" -o tsv
 az role assignment create `
@@ -253,7 +253,7 @@ az deployment sub create `
 
 ```powershell
 $AgwIp = az network public-ip show `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --name pip-agw-prod `
   --query "ipAddress" -o tsv
 Write-Host "AGW Public IP: $AgwIp"
@@ -271,7 +271,7 @@ DB プライマリ VM の cloud-init がデプロイ時に `librarydb` データ
 ```powershell
 # DB プライマリ VM の cloud-init ステータス確認
 az vm run-command invoke `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --name vm-db-primary-prod `
   --command-id RunShellScript `
   --scripts "cloud-init status --wait && sudo -u postgres psql -c '\\l' | grep librarydb" `
@@ -322,7 +322,7 @@ echo "DB primary setup complete"
 ($dbScript -replace 'DB_PLACEHOLDER', $env:DB_ADMIN_PASSWORD) | Set-Content "$env:TEMP\db-setup.sh" -Encoding UTF8
 
 az vm run-command invoke `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --name vm-db-primary-prod `
   --command-id RunShellScript `
   --scripts "@$env:TEMP\db-setup.sh" `
@@ -387,7 +387,7 @@ Phase 1 デプロイで Key Vault が作成されました。証明書をイン�
 
 ```powershell
 $KvName = az keyvault list `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --query "[0].name" -o tsv
 Write-Host "Key Vault: $KvName"
 ```
@@ -398,7 +398,7 @@ Write-Host "Key Vault: $KvName"
 
 ```powershell
 $UserId = az ad signed-in-user show --query "id" -o tsv
-$KvId   = az keyvault show --name $KvName --resource-group rg-library-prod `
+$KvId   = az keyvault show --name $KvName --resource-group rg-library-vmss-prod `
   --query "id" -o tsv
 
 az role assignment create `
@@ -421,7 +421,7 @@ Start-Sleep -Seconds 60
 #    ※ この手順を省略すると ② が ForbiddenByConnection で失敗します
 az keyvault update `
   --name $KvName `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --public-network-access Enabled `
   --default-action Allow
 
@@ -439,7 +439,7 @@ az keyvault certificate import `
 # ③ インポート完了後に Disabled に戻す
 az keyvault update `
   --name $KvName `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --public-network-access Disabled `
   --default-action Deny `
   --query "{publicAccess:properties.publicNetworkAccess, defaultAction:properties.networkAcls.defaultAction}" -o json
@@ -462,7 +462,7 @@ az keyvault update `
 ```powershell
 # バージョンなし URI（推奨: 証明書更新時も再デプロイ不要）
 $KvUri = az keyvault show --name $KvName `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --query "properties.vaultUri" -o tsv
 $TlsCertSecretId = "${KvUri}secrets/agw-tls-cert"
 Write-Host "TLS Cert Secret ID: $TlsCertSecretId"
@@ -479,7 +479,7 @@ TLS 証明書を AGW に適用して HTTPS を有効化します。
 ```powershell
 # DB プライマリ VM の現在の IP を取得（Dynamic 割り当てのため毎回確認）
 $DbPrimaryIp = az network nic show `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --name nic-db-primary-prod `
   --query "ipConfigurations[0].privateIPAddress" -o tsv
 Write-Host "DB Primary IP: $DbPrimaryIp"
@@ -536,20 +536,20 @@ RBAC 伝播（最大 15 分）のため、完了まで待機が必要な場合�
 ```powershell
 # フロントエンド VMSS（インスタンス ID を確認）
 az vmss list-instances `
-  --resource-group rg-library-prod --name vmss-frontend-prod `
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod `
   --query "[].{id:instanceId, latest:latestModelApplied, state:provisioningState}" -o table
 
 # バックエンド VMSS（インスタンス ID を確認）
 az vmss list-instances `
-  --resource-group rg-library-prod --name vmss-backend-prod `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod `
   --query "[].{id:instanceId, latest:latestModelApplied, state:provisioningState}" -o table
 
 # 変数に格納（後続手順で使用）
 $FrontendIds = az vmss list-instances `
-  --resource-group rg-library-prod --name vmss-frontend-prod `
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod `
   --query "[].instanceId" -o tsv
 $BackendIds = az vmss list-instances `
-  --resource-group rg-library-prod --name vmss-backend-prod `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod `
   --query "[].instanceId" -o tsv
 Write-Host "Frontend IDs: $FrontendIds"
 Write-Host "Backend IDs:  $BackendIds"
@@ -568,7 +568,7 @@ Write-Host "Backend IDs:  $BackendIds"
 # フロントエンド（9.1 で確認した最初のインスタンス ID を使用）
 $FrontendId0 = ($FrontendIds -split "`n")[0].Trim()
 az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-frontend-prod --instance-id $FrontendId0 `
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod --instance-id $FrontendId0 `
   --command-id RunShellScript `
   --scripts "cloud-init status; systemctl is-active nginx" `
   --query "value[0].message" -o tsv
@@ -576,7 +576,7 @@ az vmss run-command invoke `
 # バックエンド（9.1 で確認した最初のインスタンス ID を使用）
 $BackendId0 = ($BackendIds -split "`n")[0].Trim()
 az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-backend-prod --instance-id $BackendId0 `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod --instance-id $BackendId0 `
   --command-id RunShellScript `
   --scripts "cloud-init status; systemctl is-active library-app" `
   --query "value[0].message" -o tsv
@@ -595,7 +595,7 @@ active
 ```powershell
 # フロントエンドのログ確認
 az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-frontend-prod --instance-id 0 `
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod --instance-id 0 `
   --command-id RunShellScript `
   --scripts "tail -50 /var/log/cloud-init-output.log" `
   --query "value[0].message" -o tsv
@@ -606,23 +606,23 @@ az vmss run-command invoke `
 ```powershell
 # ストレージアカウント名・DB IP・KV 名を変数に設定してから実行
 $StorageAccountName = az storage account list `
-  --resource-group rg-library-prod --query "[0].name" -o tsv
+  --resource-group rg-library-vmss-prod --query "[0].name" -o tsv
 $DbPrimaryIp = az vm show `
-  --resource-group rg-library-prod --name vm-db-primary-prod `
+  --resource-group rg-library-vmss-prod --name vm-db-primary-prod `
   --query "privateIps" -d -o tsv
 $KvUri = az keyvault show `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --query "[0].properties.vaultUri" -o tsv 2>$null
 if (-not $KvUri) {
-  $KvName = az keyvault list --resource-group rg-library-prod --query "[0].name" -o tsv
-  $KvUri  = az keyvault show --name $KvName --resource-group rg-library-prod `
+  $KvName = az keyvault list --resource-group rg-library-vmss-prod --query "[0].name" -o tsv
+  $KvUri  = az keyvault show --name $KvName --resource-group rg-library-vmss-prod `
     --query "properties.vaultUri" -o tsv
 }
 
 # バックエンドインスタンスにリカバリスクリプトを送信
 foreach ($id in @(0, 1)) {
   az vmss run-command invoke `
-    --resource-group rg-library-prod --name vmss-backend-prod --instance-id $id `
+    --resource-group rg-library-vmss-prod --name vmss-backend-prod --instance-id $id `
     --command-id RunShellScript `
     --scripts @"
 set -e
@@ -667,7 +667,7 @@ systemctl is-active library-app
 
 ```powershell
 az network application-gateway show-backend-health `
-  --name agw-library-prod --resource-group rg-library-prod `
+  --name agw-library-vmss-prod --resource-group rg-library-vmss-prod `
   --query "backendAddressPools[].backendHttpSettingsCollection[].servers[].{address:address,health:health}" `
   -o table
 ```
@@ -682,7 +682,7 @@ az network application-gateway show-backend-health `
 
 ```powershell
 $AgwIp = az network public-ip show `
-  --resource-group rg-library-prod --name pip-agw-prod `
+  --resource-group rg-library-vmss-prod --name pip-agw-prod `
   --query "ipAddress" -o tsv
 
 # HTTP が HTTPS にリダイレクトされることを確認
@@ -696,12 +696,12 @@ curl -sk "https://$AgwIp" | Select-String -NotMatch "^$" | Select-Object -First 
 
 ```powershell
 $BackendLbIp = az network lb show `
-  --resource-group rg-library-prod --name lb-backend-prod `
+  --resource-group rg-library-vmss-prod --name lb-backend-prod `
   --query "frontendIPConfigurations[0].privateIPAddress" -o tsv
 
 # バックエンド LB 経由でヘルスチェック（VMSS の run-command で確認）
 az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-frontend-prod --instance-id 0 `
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod --instance-id 0 `
   --command-id RunShellScript `
   --scripts "curl -sf http://${BackendLbIp}:8080/actuator/health" `
   --query "value[0].message" -o tsv
@@ -717,7 +717,7 @@ az vmss run-command invoke `
 ```powershell
 # フロントエンド VMSS 経由でログイン API を確認
  az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-frontend-prod --instance-id 0 `
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod --instance-id 0 `
   --command-id RunShellScript `
   --scripts "curl -sf -X POST http://${BackendLbIp}:8080/api/auth/login -H 'Content-Type: application/json' -d '{\"username\":\"user01\",\"password\":\"Password@123\"}' | python3 -m json.tool" `
   --query "value[0].message" -o tsv
@@ -732,7 +732,7 @@ az vmss run-command invoke `
 
 ```powershell
 az network public-ip show `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --name pip-agw-prod `
   --query ipAddress -o tsv
 ```
@@ -745,7 +745,7 @@ az network public-ip show `
 
 ### 10.5 監視確認
 
-Azure Portal の Log Analytics Workspace（`law-library-prod`）で以下を実行：
+Azure Portal の Log Analytics Workspace（`law-library-vmss-prod`）で以下を実行：
 
 ```kql
 Heartbeat
@@ -776,7 +776,7 @@ cd frontend; npm run build; cd ..
 
 # ストレージにアップロード
 $StorageAccountName = az storage account list `
-  --resource-group rg-library-prod --query "[0].name" -o tsv
+  --resource-group rg-library-vmss-prod --query "[0].name" -o tsv
 
 # バックエンド JAR（ワイルドカードを PowerShell で解決してから渡す）
 $JarFile = (Get-ChildItem backend/target/library-*.jar | Select-Object -First 1).FullName
@@ -799,15 +799,15 @@ az storage blob upload `
 # フロントエンド VMSS — Rolling upgrade（upgradePolicy: Rolling）
 # アーティファクト更新後に手動でローリングアップグレードを開始
 az vmss rolling-upgrade start `
-  --resource-group rg-library-prod --name vmss-frontend-prod
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod
 
 # バックエンド VMSS — Manual upgrade（upgradePolicy: Manual）のため手動リイメージ
 az vmss reimage `
-  --resource-group rg-library-prod --name vmss-backend-prod `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod `
   --instance-ids 0
 # インスタンス 0 が healthy になったことを確認後にインスタンス 1 をリイメージ
 az vmss reimage `
-  --resource-group rg-library-prod --name vmss-backend-prod `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod `
   --instance-ids 1
 ```
 
@@ -830,7 +830,7 @@ az storage blob upload `
 
 # インスタンスをリイメージ
 az vmss reimage `
-  --resource-group rg-library-prod --name vmss-backend-prod `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod `
   --instance-ids 0 1
 ```
 
@@ -845,7 +845,7 @@ az storage blob upload `
 
 # ローリングアップグレード
 az vmss rolling-upgrade start `
-  --resource-group rg-library-prod --name vmss-frontend-prod
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod
 ```
 
 ### 12.3 インフラのロールバック
@@ -875,7 +875,7 @@ az deployment sub create `
 
 ```powershell
 # 削除対象リソースグループの全リソースを一覧表示
-az resource list --resource-group rg-library-prod --output table
+az resource list --resource-group rg-library-vmss-prod --output table
 ```
 
 ### 13.2 削除前の事前クリーンアップ（VMSS ↔ AGW 循環依存の解消）
@@ -887,7 +887,7 @@ az resource list --resource-group rg-library-prod --output table
 ```powershell
 # ① VMSS の IP 設定から AGW バックエンドプール参照を空にする
 az vmss update `
-  --resource-group rg-library-prod `
+  --resource-group rg-library-vmss-prod `
   --name vmss-frontend-prod `
   --set "virtualMachineProfile.networkProfile.networkInterfaceConfigurations[0].ipConfigurations[0].applicationGatewayBackendAddressPools=[]"
 
@@ -896,8 +896,8 @@ Write-Host "VMSS の AGW 参照を解除しました"
 # ② AGW を削除（所要時間: 2〜5分）
 Write-Host "=== AGW 削除中（完了まで数分かかります）==="
 az network application-gateway delete `
-  --name agw-library-prod `
-  --resource-group rg-library-prod
+  --name agw-library-vmss-prod `
+  --resource-group rg-library-vmss-prod
 Write-Host "AGW 削除完了"
 ```
 
@@ -910,8 +910,8 @@ Write-Host "AGW 削除完了"
 ```powershell
 # --force で即時パージ（7日間のソフトデリート保持期間をスキップ）
 az monitor log-analytics workspace delete `
-  --resource-group rg-library-prod `
-  --workspace-name law-library-prod `
+  --resource-group rg-library-vmss-prod `
+  --workspace-name law-library-vmss-prod `
   --force `
   --yes
 Write-Host "Log Analytics Workspace の削除完了"
@@ -922,11 +922,11 @@ Write-Host "Log Analytics Workspace の削除完了"
 ```powershell
 # リソースグループごと一括削除（VM・VMSS・Storage・VNet 等を含む）
 # --no-wait でバックグラウンド実行（完了を待たず次の操作へ進める）
-az group delete --name rg-library-prod --yes --no-wait
+az group delete --name rg-library-vmss-prod --yes --no-wait
 Write-Host "リソースグループ削除を開始しました（バックグラウンドで処理中）"
 
 # 完了確認（数分〜10分程度かかる）
-az group show --name rg-library-prod --query "properties.provisioningState" -o tsv 2>&1
+az group show --name rg-library-vmss-prod --query "properties.provisioningState" -o tsv 2>&1
 # 'Deleting' → しばらくすると 'ResourceGroupNotFound' に変われば削除完了
 ```
 
@@ -988,7 +988,7 @@ Write-Host "ローカル一時ファイルの削除完了"
 
 ```powershell
 # リソースグループが存在しないことを確認
-az group show --name rg-library-prod 2>&1
+az group show --name rg-library-vmss-prod 2>&1
 # 期待値: ERROR: (ResourceGroupNotFound)
 
 # 削除済み Key Vault がないことを確認（kv-prod-* の名前で残存していないか）
@@ -1012,10 +1012,10 @@ az keyvault list-deleted --query "[?starts_with(name, 'kv-prod-')].{name:name, p
 | Key Vault へのアクセスが Forbidden | RBAC 未付与またはネットワーク ACL | Key Vault の networkAcls.defaultAction が Deny の場合、自分の IP を追加するか AzureServices bypass を確認 |
 | Phase 1 再デプロイ後に KV 証明書操作が Forbidden | `Key Vault Certificates Officer` は Bicep 管理外のため、Phase 1 のたびに再付与が必要 | 手順 6.2 を再実行して権限を付与し 60 秒待機してから再試行 |
 | Bicep デプロイが KV ConflictError で失敗 | 同名 Key Vault がソフトデリート状態で残存 | `az keyvault list-deleted -o table` で確認し、`az keyvault recover --name <名前> --location japaneast` で回復してから再デプロイ（パージ保護が有効なため purge は不可） |
-| Bicep デプロイが `FirewallPolicyUpdateNotAllowedWhenUpdatingOrDeleting` で失敗 | Firewall Policy が Updating 状態のままデプロイを実行した | 以下のコマンドで `Succeeded` になるまでポーリングしてから再デプロイ：`az network firewall policy show --resource-group rg-library-prod --name fwpol-library-prod --query "provisioningState" -o tsv` |
-| Bicep デプロイが `DeploymentActive` エラーで失敗 | 直前の失敗デプロイのサブデプロイメント（`firewall` 等）が Active 状態で残存 | `az deployment group list --resource-group rg-library-prod --query "[?properties.provisioningState=='Running'].name" -o tsv` でアクティブなデプロイを確認し、`az deployment group cancel --resource-group rg-library-prod --name <名前>` でキャンセルしてから再デプロイ |
+| Bicep デプロイが `FirewallPolicyUpdateNotAllowedWhenUpdatingOrDeleting` で失敗 | Firewall Policy が Updating 状態のままデプロイを実行した | 以下のコマンドで `Succeeded` になるまでポーリングしてから再デプロイ：`az network firewall policy show --resource-group rg-library-vmss-prod --name fwpol-library-vmss-prod --query "provisioningState" -o tsv` |
+| Bicep デプロイが `DeploymentActive` エラーで失敗 | 直前の失敗デプロイのサブデプロイメント（`firewall` 等）が Active 状態で残存 | `az deployment group list --resource-group rg-library-vmss-prod --query "[?properties.provisioningState=='Running'].name" -o tsv` でアクティブなデプロイを確認し、`az deployment group cancel --resource-group rg-library-vmss-prod --name <名前>` でキャンセルしてから再デプロイ |
 | `az keyvault certificate import` が `ForbiddenByConnection` で失敗 | KV の `publicNetworkAccess=Disabled` のためローカルマシンから直接アクセスできない（全環境共通） | 手順 6.3 の①②③に従って一時開放・インポート・復元を実施する |
-| Phase 2 デプロイが `OperationNotAllowed: Managed disk storage account type change is not allowed` で失敗 | Phase 1 で作成された DB VM のディスクが `Standard_LRS` なのに Bicep が `Premium_LRS` を指定している（またはその逆） | `az disk list --resource-group rg-library-prod --query "[?contains(name,'db')].{name:name, sku:sku.name}" -o table` で実際のディスクタイプを確認し、`infra/modules/db-vms.bicep` の `storageAccountType` を一致させてから再デプロイ |
+| Phase 2 デプロイが `OperationNotAllowed: Managed disk storage account type change is not allowed` で失敗 | Phase 1 で作成された DB VM のディスクが `Standard_LRS` なのに Bicep が `Premium_LRS` を指定している（またはその逆） | `az disk list --resource-group rg-library-vmss-prod --query "[?contains(name,'db')].{name:name, sku:sku.name}" -o table` で実際のディスクタイプを確認し、`infra/modules/db-vms.bicep` の `storageAccountType` を一致させてから再デプロイ |
 | `az keyvault certificate import` が `ForbiddenByFirewall` で失敗 | 社内プロキシや VPN 環境では `api.ipify.org` で取得した IP と実際の送信元 IP が異なる場合がある | `ForbiddenByFirewall` エラーに含まれる `Client address` の IP を `az keyvault network-rule add` で追加する。IP が毎回変わる場合は `--default-action Allow` で全開放してインポートする（詳細は下記参照） |
 | バックエンドが `Unable to access jarfile /opt/library-app/library.jar` で繰り返し再起動する | VMSS を再作成すると SystemAssigned Managed Identity の Principal ID が変わり、以前付与した Storage Blob Data Reader ロールが古い Principal ID に残存する | 手順 9.3 の手動 JAR ダウンロードを実行、または `az vmss show --query identity.principalId` で現在の Principal ID を確認し `az role assignment create --role "Storage Blob Data Reader"` で再付与してから VMSS を reimage |
 | Storage Account への RBAC アクセスが `AuthorizationFailed` または az storage blob コマンドが失敗する | `publicNetworkAccess: Disabled`（Azure Policy 等で自動設定）かつ VNet サービスエンドポイント未設定 | `az storage account update --name <SA名> --public-network-access Enabled` で一時開放。恒久対応は `infra/modules/storage.bicep` に `publicNetworkAccess: 'Enabled'` を明示追加して再デプロイ |
@@ -1032,21 +1032,21 @@ az keyvault list-deleted --query "[?starts_with(name, 'kv-prod-')].{name:name, p
 ```powershell
 # バックエンド cloud-init ログ
 az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-backend-prod --instance-id 0 `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod --instance-id 0 `
   --command-id RunShellScript `
   --scripts "tail -100 /var/log/cloud-init-output.log" `
   --query "value[0].message" -o tsv
 
 # バックエンドアプリログ
 az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-backend-prod --instance-id 0 `
+  --resource-group rg-library-vmss-prod --name vmss-backend-prod --instance-id 0 `
   --command-id RunShellScript `
   --scripts "journalctl -u library-app -n 50 --no-pager" `
   --query "value[0].message" -o tsv
 
 # フロントエンド nginx エラーログ
 az vmss run-command invoke `
-  --resource-group rg-library-prod --name vmss-frontend-prod --instance-id 0 `
+  --resource-group rg-library-vmss-prod --name vmss-frontend-prod --instance-id 0 `
   --command-id RunShellScript `
   --scripts "tail -30 /var/log/nginx/error.log" `
   --query "value[0].message" -o tsv

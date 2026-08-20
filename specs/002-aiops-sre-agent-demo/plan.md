@@ -6,7 +6,7 @@
 
 ## Summary
 
-サンプル市図書館書籍検索システム（既存・Azure Japan East）をデモターゲットとして、Azure SRE Agent による自律的監視・インシデント対応・予測スケーリング・動的しきい値アラートの一連の AIOps ユースケースをデモンストレーション可能な環境を整備する。新規インフラは SRE Agent 専用 RG（`rg-sre-shared-prod` / `eastus`）と、既存 `rg-library-prod` への追加アラートルール・Chaos Studio・VMSS 予測スケーリング設定で構成する。
+サンプル市図書館書籍検索システム（既存・Azure Japan East）をデモターゲットとして、Azure SRE Agent による自律的監視・インシデント対応・予測スケーリング・動的しきい値アラートの一連の AIOps ユースケースをデモンストレーション可能な環境を整備する。新規インフラは SRE Agent 専用 RG（`rg-sre-shared-prod` / `eastus`）と、既存 `rg-library-vmss-prod` への追加アラートルール・Chaos Studio・VMSS 予測スケーリング設定で構成する。
 
 ## Technical Context
 
@@ -16,7 +16,7 @@
 - Azure SRE Agent（GA、英語インターフェース）
 - Azure Monitor（動的しきい値アラート / 予測オートスケーリング）
 - Azure Chaos Studio（GA、障害注入）
-- 既存: Azure Bicep、Log Analytics Workspace (`law-library-prod`)、Application Insights (`appi-library-prod`)、Action Group (`ag-library-prod`)
+- 既存: Azure Bicep、Log Analytics Workspace (`law-library-vmss-prod`)、Application Insights (`appi-library-vmss-prod`)、Action Group (`ag-library-vmss-prod`)
 
 **Storage**: 新規データストアなし。メトリクス・ログはすべて既存 Log Analytics Workspace / Application Insights に格納。
 
@@ -24,7 +24,7 @@
 
 **Target Platform**:
 - SRE Agent リソース: `eastus`（Japan East 非対応のため）
-- 監視対象・追加アラートルール: `rg-library-prod`（Japan East）
+- 監視対象・追加アラートルール: `rg-library-vmss-prod`（Japan East）
 - クロスリージョン監視: サポート対象
 
 **Project Type**: Infrastructure / デモ環境整備（アプリケーションコード変更なし）
@@ -39,7 +39,7 @@
 - 動的しきい値は 3 日 / 30 サンプル以上の学習データが必要
 - 予測オートスケーリングは 7 日以上のデータが必要（Percentage CPU のみ対応）
 - 動的しきい値アラートは複数条件ルールでは使用不可（メトリクスごとに個別ルール）
-- 障害注入スコープは `rg-library-prod` に限定
+- 障害注入スコープは `rg-library-vmss-prod` に限定
 
 **Scale/Scope**: 既存 10 ユーザー環境へのデモ機能追加。新規 VM・VMSS は作成しない。
 
@@ -61,11 +61,11 @@ Library System VM コンスティテューション準拠確認（`.specify/memo
 |---------|------|
 | FR-001〜FR-017 すべてに対応する設計要素が存在するか | ✅ |
 | SRE Agent の Japan East 非対応を設計に反映しているか | ✅ `eastus` リージョン指定 |
-| クロス RG 監視（`rg-sre-shared-prod` → `rg-library-prod`）の RBAC 設計があるか | ✅ data-model.md RbacAssignment / contracts/infra.md `sre-agent-rbac.bicep` |
+| クロス RG 監視（`rg-sre-shared-prod` → `rg-library-vmss-prod`）の RBAC 設計があるか | ✅ data-model.md RbacAssignment / contracts/infra.md `sre-agent-rbac.bicep` |
 | 動的しきい値の学習データ要件をデモ準備手順に反映しているか | ✅ quickstart.md フェーズ 2 |
 | 予測オートスケーリングの段階的有効化（ForecastOnly → Enabled）が手順化されているか | ✅ quickstart.md フェーズ 3 |
 | US7 の日次ヘルスチェックが SRE Agent ネイティブ機能（Scheduled Tasks + Teams コネクタ）で実現化されているか | ✅ Logic Apps 不要、追加 Azure リソースゼロ |
-| 障害注入スコープが `rg-library-prod` に限定されているか | ✅ contracts/infra.md `demo-inject-fault.ps1` の安全制約 |
+| 障害注入スコープが `rg-library-vmss-prod` に限定されているか | ✅ contracts/infra.md `demo-inject-fault.ps1` の安全制約 |
 | 固有の Azure サブスクリプション ID が設計ドキュメントに含まれていないか | ✅ |
 
 ## Project Structure
@@ -146,9 +146,9 @@ scripts/
 
 | 既存リソース | 用途 | 変更の有無 |
 |------------|------|-----------|
-| `law-library-prod` | SRE Agent のクエリ対象（A案: そのまま参照） | なし |
-| `appi-library-prod` | API メトリクス取得元、動的しきい値アラート対象 | なし |
-| `ag-library-prod` | 追加アラートルールの通知先 Action Group | なし |
+| `law-library-vmss-prod` | SRE Agent のクエリ対象（A案: そのまま参照） | なし |
+| `appi-library-vmss-prod` | API メトリクス取得元、動的しきい値アラート対象 | なし |
+| `ag-library-vmss-prod` | 追加アラートルールの通知先 Action Group | なし |
 | `alert-vm-heartbeat-prod` | 既存ハートビートアラート（US1 デモで活用） | なし |
 | `vmss-backend-prod` | 予測オートスケーリング・Chaos Studio 対象 | スケーリング設定追加 |
 | `vm-db-primary-prod` | US3 Chaos Studio 対象 | Chaos Studio ターゲット登録のみ |

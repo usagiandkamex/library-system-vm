@@ -91,7 +91,7 @@
     {
       "type": "Microsoft.Network/applicationGateways",
       "apiVersion": "2023-11-01",
-      "name": "[format('agw-library-{0}', parameters('env'))]",
+      "name": "[format('agw-library-vmss-{0}', parameters('env'))]",
       "location": "[parameters('location')]",
       "identity": {
         "type": "UserAssigned",
@@ -157,9 +157,9 @@
             }
           }
         ],
-        "httpListeners": "[concat(createArray(createObject('name', 'httpListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port80')), 'protocol', 'Http'))), if(variables('enableHttps'), createArray(createObject('name', 'httpsListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-{0}', parameters('env')), 'port443')), 'protocol', 'Https', 'sslCertificate', createObject('id', resourceId('Microsoft.Network/applicationGateways/sslCertificates', format('agw-library-{0}', parameters('env')), 'agwTlsCert'))))), createArray()))]",
-        "redirectConfigurations": "[if(variables('enableHttps'), createArray(createObject('name', 'httpToHttpsRedirect', 'properties', createObject('redirectType', 'Permanent', 'targetListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'includePath', true(), 'includeQueryString', true()))), createArray())]",
-        "requestRoutingRules": "[if(variables('enableHttps'), createArray(createObject('name', 'httpRedirectRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'redirectConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', format('agw-library-{0}', parameters('env')), 'httpToHttpsRedirect')))), createObject('name', 'httpsForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 200, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpsListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))), createArray(createObject('name', 'httpForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-{0}', parameters('env')), 'httpListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-{0}', parameters('env')), 'httpSetting'))))))]"
+        "httpListeners": "[concat(createArray(createObject('name', 'httpListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-vmss-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-vmss-{0}', parameters('env')), 'port80')), 'protocol', 'Http'))), if(variables('enableHttps'), createArray(createObject('name', 'httpsListener', 'properties', createObject('frontendIPConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendIPConfigurations', format('agw-library-vmss-{0}', parameters('env')), 'appGwPublicFrontendIp')), 'frontendPort', createObject('id', resourceId('Microsoft.Network/applicationGateways/frontendPorts', format('agw-library-vmss-{0}', parameters('env')), 'port443')), 'protocol', 'Https', 'sslCertificate', createObject('id', resourceId('Microsoft.Network/applicationGateways/sslCertificates', format('agw-library-vmss-{0}', parameters('env')), 'agwTlsCert'))))), createArray()))]",
+        "redirectConfigurations": "[if(variables('enableHttps'), createArray(createObject('name', 'httpToHttpsRedirect', 'properties', createObject('redirectType', 'Permanent', 'targetListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpsListener')), 'includePath', true(), 'includeQueryString', true()))), createArray())]",
+        "requestRoutingRules": "[if(variables('enableHttps'), createArray(createObject('name', 'httpRedirectRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpListener')), 'redirectConfiguration', createObject('id', resourceId('Microsoft.Network/applicationGateways/redirectConfigurations', format('agw-library-vmss-{0}', parameters('env')), 'httpToHttpsRedirect')))), createObject('name', 'httpsForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 200, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpsListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-vmss-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-vmss-{0}', parameters('env')), 'httpSetting'))))), createArray(createObject('name', 'httpForwardRule', 'properties', createObject('ruleType', 'Basic', 'priority', 100, 'httpListener', createObject('id', resourceId('Microsoft.Network/applicationGateways/httpListeners', format('agw-library-vmss-{0}', parameters('env')), 'httpListener')), 'backendAddressPool', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-vmss-{0}', parameters('env')), 'frontendVmssPool')), 'backendHttpSettings', createObject('id', resourceId('Microsoft.Network/applicationGateways/backendHttpSettingsCollection', format('agw-library-vmss-{0}', parameters('env')), 'httpSetting'))))))]"
       },
       "dependsOn": [
         "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('id-agw-{0}', parameters('env')))]",
@@ -228,7 +228,7 @@
                         },
                         "applicationGatewayBackendAddressPools": [
                           {
-                            "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-{0}', parameters('env')), 'frontendVmssPool')]"
+                            "id": "[resourceId('Microsoft.Network/applicationGateways/backendAddressPools', format('agw-library-vmss-{0}', parameters('env')), 'frontendVmssPool')]"
                           }
                         ]
                       }
@@ -272,7 +272,7 @@
         "overprovision": false
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+        "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-vmss-{0}', parameters('env')))]"
       ]
     },
     {
@@ -343,7 +343,7 @@
   "outputs": {
     "appGatewayId": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-{0}', parameters('env')))]"
+      "value": "[resourceId('Microsoft.Network/applicationGateways', format('agw-library-vmss-{0}', parameters('env')))]"
     },
     "frontendVmssId": {
       "type": "string",

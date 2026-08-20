@@ -1,7 +1,7 @@
 #!/bin/bash
 # 新規 VMSS インスタンスの env 設定（スケールアウト復旧用）。
 # シークレットは VMSS の Managed Identity で Key Vault から取得する（環境変数で上書き可。要 KV Secrets User ロール）。
-RESOURCE_GROUP="${RESOURCE_GROUP:-rg-library-prod}"
+RESOURCE_GROUP="${RESOURCE_GROUP:-rg-library-vmss-prod}"
 az login --identity --only-show-errors >/dev/null 2>&1 || true
 
 # Key Vault 名・エンドポイントを取得

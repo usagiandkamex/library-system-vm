@@ -38,7 +38,7 @@ param deployDcr bool = true
 
 // ─── リソースグループ ─────────────────────────────
 resource rg 'Microsoft.Resources/resourceGroups@2023-07-01' = {
-  name: 'rg-library-${env}'
+  name: 'rg-library-vmss-${env}'
   location: location
 }
 

@@ -29,19 +29,19 @@ SRE Agent マネージドアイデンティティに付与するロール割り�
 
 | ロール名 | スコープ | 用途 |
 |---------|---------|------|
-| Monitoring Reader | `rg-library-prod`（RG スコープ） | メトリクス・アラート読み取り |
-| Reader | `rg-library-prod`（RG スコープ） | リソース情報読み取り |
-| Virtual Machine Contributor | `rg-library-prod`（RG スコープ） | VM / VMSS 再起動・スケール操作 |
-| Key Vault Secrets User | `rg-library-prod` 内の Key Vault（`kv-prod-*`） | ランブック用シークレット参照 |
+| Monitoring Reader | `rg-library-vmss-prod`（RG スコープ） | メトリクス・アラート読み取り |
+| Reader | `rg-library-vmss-prod`（RG スコープ） | リソース情報読み取り |
+| Virtual Machine Contributor | `rg-library-vmss-prod`（RG スコープ） | VM / VMSS 再起動・スケール操作 |
+| Key Vault Secrets User | `rg-library-vmss-prod` 内の Key Vault（`kv-prod-*`） | ランブック用シークレット参照 |
 
 ### 1.3 AlertRule（動的しきい値）
 
-`rg-library-prod` に作成するアラートルール。
+`rg-library-vmss-prod` に作成するアラートルール。
 
 | フィールド | レスポンスタイム用 | CPU 用 |
 |-----------|-----------------|--------|
 | name | `alert-api-response-dynamic-prod` | `alert-cpu-dynamic-prod` |
-| targetResource | Application Insights `appi-library-prod` | Backend VMSS |
+| targetResource | Application Insights `appi-library-vmss-prod` | Backend VMSS |
 | metricName | `requests/duration` | `Percentage CPU` |
 | thresholdType | Dynamic | Dynamic |
 | sensitivity | Medium | Medium |
@@ -49,7 +49,7 @@ SRE Agent マネージドアイデンティティに付与するロール割り�
 | operator | GreaterThan | GreaterThan |
 | evaluationFrequency | PT5M | PT5M |
 | windowSize | PT1H | PT1H |
-| actionGroupId | `ag-library-prod` （既存 Action Group） |
+| actionGroupId | `ag-library-vmss-prod` （既存 Action Group） |
 
 ### 1.4 AlertRule（静的しきい値 - 比較用）
 
@@ -60,7 +60,7 @@ SRE Agent マネージドアイデンティティに付与するロール割り�
 | name | `alert-api-response-static-prod` | `alert-cpu-static-prod` |
 | threshold | 3000ms（固定） | 80%（固定） |
 | thresholdType | Static | Static |
-| actionGroupId | `ag-library-prod` |
+| actionGroupId | `ag-library-vmss-prod` |
 
 ### 1.5 PredictiveAutoscaleSetting
 
@@ -77,7 +77,7 @@ SRE Agent マネージドアイデンティティに付与するロール割り�
 
 ### 1.6 ChaosExperiment
 
-障害注入実験の定義。`rg-library-prod` 内のリソースのみターゲット。
+障害注入実験の定義。`rg-library-vmss-prod` 内のリソースのみターゲット。
 
 | 実験名 | 対象 | フォルト種別 | デモシナリオ |
 |--------|------|------------|------------|
@@ -98,7 +98,7 @@ US7 用。SRE Agent のネイティブ機能として SRE Agent ポータル上�
 | スケジュール | 毎日 08:00 JST（= 23:00 UTC） |
 | 実行モード | レビューモード（初期）→ 自律モード（確認後） |
 | 設定場所 | SRE Agent ポータル > 左サイドバー > スケジュールされたタスク |
-| タスク手順（自然言語） | `rg-library-prod` 内の全コンポーネント（Frontend VMSS・Backend VMSS・DB VM primary/standby）の正常性を確認する。過去 24 時間以内の再起動・CPU 使用率 80% 超・エラー率 1% 超を報告し、前日平均と比較して結果を Teams チャネルに投稿する。 |
+| タスク手順（自然言語） | `rg-library-vmss-prod` 内の全コンポーネント（Frontend VMSS・Backend VMSS・DB VM primary/standby）の正常性を確認する。過去 24 時間以内の再起動・CPU 使用率 80% 超・エラー率 1% 超を報告し、前日平均と比較して結果を Teams チャネルに投稿する。 |
 
 ### 1.8 TeamsConnector（SRE Agent Teams コネクタ設定）
 

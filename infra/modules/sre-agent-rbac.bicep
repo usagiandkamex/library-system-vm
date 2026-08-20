@@ -14,7 +14,7 @@ var keyVaultSecretsUserId     = subscriptionResourceId('Microsoft.Authorization/
 
 // ────────────────────────────────────────────────────────────────────────────
 // RG スコープのロール割り当て（3 本）
-// このモジュールは rg-library-prod スコープでデプロイすること
+// このモジュールは rg-library-vmss-prod スコープでデプロイすること
 // ────────────────────────────────────────────────────────────────────────────
 resource monitoringReaderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(resourceGroup().id, sreAgentPrincipalId, monitoringReaderId)

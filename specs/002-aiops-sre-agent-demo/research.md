@@ -26,18 +26,18 @@
 | スケジュールワークフロー | 定期的なプロアクティブ監視タスクの自動実行 |
 
 **RBAC 要件（クロス RG アクセス）**:
-SRE Agent のマネージドアイデンティティに対し、`rg-library-prod` に以下を付与:
+SRE Agent のマネージドアイデンティティに対し、`rg-library-vmss-prod` に以下を付与:
 
 | ロール | スコープ | 用途 |
 |--------|----------|------|
-| Monitoring Reader | `rg-library-prod` | メトリクス・アラート・ログ読み取り |
-| Reader | `rg-library-prod` | リソース情報読み取り |
-| Virtual Machine Contributor | `rg-library-prod` | VM / VMSS 再起動・修復 |
-| Key Vault Secrets User | `rg-library-prod` の Key Vault | ランブック実行時のシークレット参照 |
+| Monitoring Reader | `rg-library-vmss-prod` | メトリクス・アラート・ログ読み取り |
+| Reader | `rg-library-vmss-prod` | リソース情報読み取り |
+| Virtual Machine Contributor | `rg-library-vmss-prod` | VM / VMSS 再起動・修復 |
+| Key Vault Secrets User | `rg-library-vmss-prod` の Key Vault | ランブック実行時のシークレット参照 |
 
-**クロス RG 構成の可否**: `rg-sre-shared-prod` に SRE Agent を配置し `rg-library-prod` を監視する構成はサポートされる。
+**クロス RG 構成の可否**: `rg-sre-shared-prod` に SRE Agent を配置し `rg-library-vmss-prod` を監視する構成はサポートされる。
 
-**リージョン制約**: **SRE Agent は Japan East に対応していない**。`rg-sre-shared-prod` は `eastus` など対応リージョンに配置する。監視対象の `rg-library-prod`（Japan East）はクロスリージョン参照で問題なし。
+**リージョン制約**: **SRE Agent は Japan East に対応していない**。`rg-sre-shared-prod` は `eastus` など対応リージョンに配置する。監視対象の `rg-library-vmss-prod`（Japan East）はクロスリージョン参照で問題なし。
 
 ### 検討した代替案
 - Azure Automation Runbook: 学習・RCA 機能なし
@@ -89,7 +89,7 @@ resource autoscaleSettings 'Microsoft.Insights/autoscalesettings@2022-10-01' = {
 ## セクション 3: Azure Chaos Studio（障害注入）
 
 ### 決定
-**Azure Chaos Studio を採用。`rg-library-prod` のリソースのみをターゲットとしてスコープ制限する。**
+**Azure Chaos Studio を採用。`rg-library-vmss-prod` のリソースのみをターゲットとしてスコープ制限する。**
 
 ### 根拠
 
@@ -102,8 +102,8 @@ resource autoscaleSettings 'Microsoft.Insights/autoscalesettings@2022-10-01' = {
 | VM Shutdown (DB) | Service-Direct | DB フェイルオーバーシナリオ（US3） |
 
 **スコープ制限の実現**:
-1. Chaos Studio の Target を `rg-library-prod` 内のリソース（VMSS インスタンス・DB VM）のみに限定
-2. Chaos Experiment の実行ロールを `rg-library-prod` のみへの権限に制限
+1. Chaos Studio の Target を `rg-library-vmss-prod` 内のリソース（VMSS インスタンス・DB VM）のみに限定
+2. Chaos Experiment の実行ロールを `rg-library-vmss-prod` のみへの権限に制限
 3. Experiment 実行前後に SRE Agent の監視状態を確認
 
 **代替アプローチ（シンプルデモ向け）**:
@@ -160,9 +160,9 @@ resource autoscaleSettings 'Microsoft.Insights/autoscalesettings@2022-10-01' = {
 
 | 既存コンポーネント | 参照場所 | デモへの活用 |
 |-----------------|---------|------------|
-| `law-library-prod` (Log Analytics) | `infra/modules/monitoring.bicep` | SRE Agent の参照先として利用（A案確定） |
-| `appi-library-prod` (Application Insights) | `infra/modules/monitoring.bicep` | API レスポンスタイムメトリクスの取得元 |
-| `ag-library-prod` (Action Group) | `infra/modules/monitoring.bicep` | 図書館システム専用 Action Group として継続利用 |
+| `law-library-vmss-prod` (Log Analytics) | `infra/modules/monitoring.bicep` | SRE Agent の参照先として利用（A案確定） |
+| `appi-library-vmss-prod` (Application Insights) | `infra/modules/monitoring.bicep` | API レスポンスタイムメトリクスの取得元 |
+| `ag-library-vmss-prod` (Action Group) | `infra/modules/monitoring.bicep` | 図書館システム専用 Action Group として継続利用 |
 | `alert-vm-heartbeat-${env}` (既存アラートルール) | `infra/modules/monitoring.bicep` | 既存の VM ハートビートアラートをデモ US1 に活用 |
 | Backend VMSS | `infra/modules/backend-vmss.bicep` | 予測オートスケーリング・動的しきい値の対象 |
 | Frontend VMSS | `infra/modules/frontend-vmss.bicep` | 監視対象として追加 |
@@ -173,15 +173,15 @@ resource autoscaleSettings 'Microsoft.Insights/autoscalesettings@2022-10-01' = {
 | コンポーネント | RG | 種別 |
 |-------------|-----|------|
 | SRE Agent リソース | `rg-sre-shared-prod` | 新規作成 |
-| RBAC ロール割り当て | `rg-library-prod`（スコープ） | 新規作成 |
-| Predictive Autoscale 設定 | `rg-library-prod` | 既存 VMSS の設定更新 |
-| 動的しきい値アラートルール（レスポンスタイム） | `rg-library-prod` | 新規作成 |
-| 動的しきい値アラートルール（CPU） | `rg-library-prod` | 新規作成 |
-| 静的しきい値アラートルール（比較用） | `rg-library-prod` | 新規作成 |
-| Chaos Studio Experiments | `rg-library-prod` | 新規作成（段階的） |
-| Chaos Agent 拡張機能（CPU pressure 使用時） | `rg-library-prod` の VMSS | 段階的に追加 |
+| RBAC ロール割り当て | `rg-library-vmss-prod`（スコープ） | 新規作成 |
+| Predictive Autoscale 設定 | `rg-library-vmss-prod` | 既存 VMSS の設定更新 |
+| 動的しきい値アラートルール（レスポンスタイム） | `rg-library-vmss-prod` | 新規作成 |
+| 動的しきい値アラートルール（CPU） | `rg-library-vmss-prod` | 新規作成 |
+| 静的しきい値アラートルール（比較用） | `rg-library-vmss-prod` | 新規作成 |
+| Chaos Studio Experiments | `rg-library-vmss-prod` | 新規作成（段階的） |
+| Chaos Agent 拡張機能（CPU pressure 使用時） | `rg-library-vmss-prod` の VMSS | 段階的に追加 |
 | Logic Apps ワークフロー（日次ヘルスチェック用） | `rg-sre-shared-prod` | 新規作成 |
-| Teams Webhook URL シークレット | `rg-library-prod` の Key Vault | 新規シークレット追加 |
+| Teams Webhook URL シークレット | `rg-library-vmss-prod` の Key Vault | 新規シークレット追加 |
 | デモ用疑似負荷スクリプト | リポジトリ `scripts/` | 新規ファイル |
 | デモ台本ドキュメント | `specs/002-aiops-sre-agent-demo/` | 新規ファイル |
 
@@ -201,7 +201,7 @@ resource autoscaleSettings 'Microsoft.Insights/autoscalesettings@2022-10-01' = {
 
 **タスクプロンプト例（日本語で記述可）**:
 ```
-rg-library-prod 内の全コンポーネント（フロントエンド VMSS・バックエンド VMSS・DB VM）の
+rg-library-vmss-prod 内の全コンポーネント（フロントエンド VMSS・バックエンド VMSS・DB VM）の
 正常性を確認する。過去 24 時間以内の再起動、CPU 使用率が 80% を超えたコンポーネント、
 またはエラー率が 1% を超えたサービスを報告する。
 現在のエラー率を前日平均と比較し、結果を Teams チャネルに投稿する。
@@ -244,7 +244,7 @@ SRE Agent の Scheduled Tasks がコネクタ・Log Analytics・Azure Monitor �
 | CPU 平均使用率 | Azure Monitor メトリクス | Frontend/Backend VMSS の過去 24h 平均 |
 | 利用可能メモリ | Log Analytics Perf ログ | Frontend/Backend VMSS の過去 24h 平均 |
 | DB VM ハートビート | Log Analytics | primary/standby の最終応答時刻 |
-| アラート発報件数 | Azure Monitor Alerts API | 過去 24h の rg-library-prod 内アラート数 |
+| アラート発報件数 | Azure Monitor Alerts API | 過去 24h の rg-library-vmss-prod 内アラート数 |
 | 前日比較 | Log Analytics / メモリ機能 | エラー率・CPU を前日平均と比較 |
 | 推奨アクション | SRE Agent 推論 | 検出された懸念事項に対する次のステップ |
 

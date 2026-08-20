@@ -30,7 +30,7 @@
     "actionGroupId": {
       "type": "string",
       "metadata": {
-        "description": "ag-library-prod のリソース ID"
+        "description": "ag-library-vmss-prod のリソース ID"
       }
     },
     "staticResponseTimeThresholdMs": {

@@ -19,9 +19,9 @@ SRE Agent リソースを `rg-sre-shared-prod` にデプロイするモジュー
 |------|----|------|------|
 | `location` | string | ✅ | デプロイリージョン（SRE Agent は Japan East 非対応のため `eastus` 等の対応リージョンを指定） |
 | `env` | string | ✅ | 環境識別子（`prod`） |
-| `targetResourceGroupName` | string | ✅ | 監視対象 RG（`rg-library-prod`） |
-| `logAnalyticsWorkspaceId` | string | ✅ | `law-library-prod` のリソース ID |
-| `appInsightsId` | string | ✅ | `appi-library-prod` のリソース ID |
+| `targetResourceGroupName` | string | ✅ | 監視対象 RG（`rg-library-vmss-prod`） |
+| `logAnalyticsWorkspaceId` | string | ✅ | `law-library-vmss-prod` のリソース ID |
+| `appInsightsId` | string | ✅ | `appi-library-vmss-prod` のリソース ID |
 
 **出力**:
 
@@ -34,7 +34,7 @@ SRE Agent リソースを `rg-sre-shared-prod` にデプロイするモジュー
 
 ### 1.2 `infra/modules/sre-agent-rbac.bicep`（新規）
 
-SRE Agent マネージドアイデンティティへのクロス RG RBAC ロール割り当てモジュール。`rg-library-prod` スコープで実行。
+SRE Agent マネージドアイデンティティへのクロス RG RBAC ロール割り当てモジュール。`rg-library-vmss-prod` スコープで実行。
 
 **パラメーター**:
 
@@ -53,7 +53,7 @@ SRE Agent マネージドアイデンティティへのクロス RG RBAC ロー�
 
 ### 1.3 `infra/modules/aiops-alert-rules.bicep`（新規）
 
-動的しきい値アラートルールおよび比較用静的アラートルールを `rg-library-prod` にデプロイするモジュール。
+動的しきい値アラートルールおよび比較用静的アラートルールを `rg-library-vmss-prod` にデプロイするモジュール。
 
 **パラメーター**:
 
@@ -63,7 +63,7 @@ SRE Agent マネージドアイデンティティへのクロス RG RBAC ロー�
 | `env` | string | ✅ | 環境識別子 |
 | `appInsightsId` | string | ✅ | Application Insights のリソース ID |
 | `backendVmssId` | string | ✅ | Backend VMSS のリソース ID |
-| `actionGroupId` | string | ✅ | `ag-library-prod` のリソース ID |
+| `actionGroupId` | string | ✅ | `ag-library-vmss-prod` のリソース ID |
 | `staticResponseTimeThresholdMs` | int | ✅ | 静的アラートのレスポンスタイムしきい値（ms）デフォルト 3000 |
 | `staticCpuThresholdPercent` | int | ✅ | 静的アラートの CPU しきい値（%）デフォルト 80 |
 
@@ -115,13 +115,13 @@ Azure Chaos Studio のターゲットと実験を定義するモジュール。
 AIOps デモ環境をデプロイするスクリプト。
 
 **前提条件**:
-- `rg-library-prod` が存在し、図書館システムがデプロイ済みであること
+- `rg-library-vmss-prod` が存在し、図書館システムがデプロイ済みであること
 - Azure CLI で対象サブスクリプションにログイン済みであること
 
 **実行順序**:
 1. `rg-sre-shared-prod` を作成
 2. `sre-agent.bicep` をデプロイ
-3. `sre-agent-rbac.bicep` を `rg-library-prod` スコープで実行
+3. `sre-agent-rbac.bicep` を `rg-library-vmss-prod` スコープで実行
 4. `aiops-alert-rules.bicep` をデプロイ
 5. `predictive-autoscale.bicep` をデプロイ（`scaleMode=ForecastOnly`）
 6. Chaos Studio ターゲット登録（Service-Direct のみ）
@@ -145,7 +145,7 @@ AIOps デモ環境をデプロイするスクリプト。
 **US8 横断デモ注意**: US8 の高負荷注入は `demo-generate-load.sh --pattern spike` で実行する（スクリプトではなく実障 HTTP 負荷）。CPU pressure を利用する場合のみ `-Scenario us2-cpu-pressure` を代替手段として使用する。
 
 **安全制約**:
-- 常に `rg-library-prod` スコープに限定
+- 常に `rg-library-vmss-prod` スコープに限定
 - 実行前に確認プロンプトを表示
 - `--DryRun` フラグがない限り実行しない
 
@@ -223,4 +223,4 @@ US7 の日次ヘルスチェック通知は SRE Agent のネイティブ機能�
 | タスク名 | `daily-health-check-library-prod` |
 | スケジュール | 毎日 23:00 UTC（= 08:00 JST） |
 | 実行モード | レビューモード（デモ準備中）→ 確認後に自律モードへ切り替え可 |
-| タスク手順 | `rg-library-prod` 内の全コンポーネント（Frontend VMSS・Backend VMSS・DB VM primary/standby）の正常性を確認する。過去 24 時間以内の再起動・CPU 使用率 80% 超・エラー率 1% 超を報告し、前日平均と比較して結果を Teams チャネルに投稿する。 |
+| タスク手順 | `rg-library-vmss-prod` 内の全コンポーネント（Frontend VMSS・Backend VMSS・DB VM primary/standby）の正常性を確認する。過去 24 時間以内の再起動・CPU 使用率 80% 超・エラー率 1% 超を報告し、前日平均と比較して結果を Teams チャネルに投稿する。 |
