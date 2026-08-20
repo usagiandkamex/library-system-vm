@@ -34,6 +34,14 @@
 | [ADR-023](#adr-023) | 日次ヘルスチェックに SRE Agent ネイティブ Scheduled Tasks を採用（Logic Apps 不使用） | accepted | 2026-06-11 |
 | [ADR-024](#adr-024) | US8 横断 E2E デモの負荷注入スクリプトを学習用（warmup）とスパイク用（spike）に分離 | accepted | 2026-06-11 |
 | [ADR-025](#adr-025) | VMSS 標準オートスケーリングルール（CPU > 70% / 5 分 / +1 インスタンス）を US8 デモ用に設定 | accepted | 2026-06-11 |
+| [ADR-026](#adr-026) | ChaosLinuxAgent の Ubuntu 22.04 での libssl1.1 依存問題に CustomScript + provisionAfterExtensions で対応 | accepted | 2026-06-17 |
+| [ADR-027](#adr-027) | ロールを `users.role` 列で保持（専用テーブルを設けない） | accepted | 2026-08-17 |
+| [ADR-028](#adr-028) | 認可情報を JWT の role クレームで伝搬 | accepted | 2026-08-17 |
+| [ADR-029](#adr-029) | 認可の強制に SecurityConfig パスベース認可を採用 | accepted | 2026-08-17 |
+| [ADR-030](#adr-030) | `loans` は `collection_id` を参照 | accepted | 2026-08-17 |
+| [ADR-031](#adr-031) | フロントエンド UI に MUI（デフォルト Material テーマ）を採用 | accepted | 2026-08-17 |
+| [ADR-032](#adr-032) | 貸出履歴はシードデータで提供（貸出/返却操作はスコープ外） | accepted | 2026-08-17 |
+| [ADR-033](#adr-033) | 予約を機能実装し `reservations` テーブルで状態管理する | accepted | 2026-08-17 |
 
 ---
 
@@ -645,7 +653,7 @@ AGW が Key Vault に格納した TLS 証明書（PFX）を参照するには Ma
 | `keyvault-roles.bicep` | 新規作成。AGW UserAssigned MI + バックエンド VMSS SystemAssigned MI → `Key Vault Secrets User` ロール割り当てを定義 |
 | `main.bicep` | `kvRoles` モジュール追加。`frontendVmss` モジュールに `tlsCertSecretId` パラメーター追加 |
 
-TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョンなし URI（`https://kv-prod-yyyyyyyy.vault.azure.net/secrets/agw-tls-cert`）で参照することで証明書更新時の Bicep 変更不要を実現。
+TLS 証明書は Key Vault に `agw-tls-cert` として格納。バージョンなし URI（`https://<kv-name>.vault.azure.net/secrets/agw-tls-cert`）で参照することで証明書更新時の Bicep 変更不要を実現。KV 名は `az keyvault list -g rg-library-prod --query "[0].name" -o tsv` で取得する。
 
 #### 検討した代替案
 
@@ -1064,3 +1072,218 @@ US4 で検討した「予測オートスケーリング」（`predictive-autosca
 #### 関連ドキュメント
 
 `infra/deploy-phase3-aiops.ps1`、`specs/002-aiops-sre-agent-demo/contracts/infra.md` §3.1、[aiops-deploy-guide.md](../../aiops-deploy-guide.md) §3.4.3
+
+---
+
+## ADR-026
+
+### ChaosLinuxAgent の Ubuntu 22.04 での libssl1.1 依存問題に CustomScript + provisionAfterExtensions で対応
+
+**ステータス**: accepted | **日付**: 2026-06-17 | **関連 ADR**: ADR-021
+
+#### コンテキスト
+
+フィーチャー `002-aiops-sre-agent-demo` において、Chaos Studio の Agent-Based 実験（US2: CPU Pressure / US6: Network Latency）を実行するために `ChaosLinuxAgent` を `vmss-backend-prod`（Ubuntu 22.04）にインストールした。
+
+インストール後、拡張機能が `ValidateConfiguration` フェーズで **exit code 134（SIGABRT）** でクラッシュし続けた。
+調査の結果、以下の根本原因を特定した：
+
+- `ChaosLinuxAgent 1.0.449` は .NET ベースの自己完結型実行ファイルだが、システムの `libssl` ライブラリに依存する
+- Ubuntu 20.04（Focal）向けにビルドされた同バージョンは `libssl.so.1.1`（OpenSSL 1.1 系）を必要とする
+- Ubuntu 22.04（Jammy）は `libssl.so.3`（OpenSSL 3.0 系）のみ提供しており、`libssl.so.1.1` が存在しない
+- .NET ランタイムが `libssl.so.1.1` を見つけられずに SIGABRT でアボートする
+
+#### 決定内容
+
+**`libssl1.1` を Ubuntu 20.04（Focal）のアーカイブリポジトリからインストールする `CustomScript` 拡張機能を追加し、`ChaosAgent` が `provisionAfterExtensions` によってその後に実行されるよう順序制御する。**
+
+変更内容：
+
+| 変更対象 | 変更内容 |
+|---------|----------|
+| `infra/modules/chaos-studio.bicep` | `InstallLibssl11` CustomScript 拡張機能を VMSS モデルに追加 |
+| `infra/modules/chaos-studio.bicep` | `ChaosAgent` に `provisionAfterExtensions: ['InstallLibssl11']` を追加 |
+
+`CustomScript` の内容：
+```bash
+apt-get install -y libssl1.1 2>/dev/null || \
+  (wget -q http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.23_amd64.deb \
+   -O /tmp/libssl1.1.deb && dpkg -i /tmp/libssl1.1.deb)
+```
+
+#### 検討した代替案
+
+| 案 | 概要 | 不採用理由 |
+|----|------|----------|
+| CustomScript + provisionAfterExtensions（採用） | 既存インスタンスへの即時適用が可能、Bicep で宣言的に管理 | — |
+| cloud-init に libssl1.1 追加のみ | 新規インスタンスは解消されるが既存インスタンスはリイメージが必要 | リイメージはアプリケーション設定が再初期化される |
+| Ubuntu 20.04 に変更 | libssl1.1 が標準搭載 | Ubuntu 22.04 は 2027 年 4 月まで標準 LTS サポート対象。ダウングレードは不合理 |
+| ChaosAgent 新バージョンの待機 | 根本解決 | バージョン 1.0.449 が最新であり代替バージョンなし |
+
+#### 結果・影響
+
+- `libssl1.1` インストール後、ChaosAgent の `ValidateConfiguration` が正常に完了し Chaos Studio と通信できるようになる
+- `InstallLibssl11` → `ChaosAgent` の順序が保証されるため、競合状態が発生しない
+- CustomScript は冪等であり再適用しても安全
+- Ubuntu 22.04 への非公式パッケージ導入のため、ChaosLinuxAgent の新バージョンが OpenSSL 3.0 に対応した場合は CustomScript と `provisionAfterExtensions` を削除する
+
+#### 関連ドキュメント
+
+`infra/modules/chaos-studio.bicep`、`infra/scripts/backend-cloud-init.yml`、`specs/002-aiops-sre-agent-demo/research.md`
+
+---
+
+<!-- ADR-027〜033: フィーチャー 003（ユーザーロールと貸出履歴管理）の決定。ADR-001〜016（001）を前提とする。 -->
+
+## ADR-027
+
+### ロールを `users.role` 列で保持（専用テーブルを設けない）
+
+**ステータス**: accepted | **日付**: 2026-08-17
+
+#### コンテキスト
+
+一般ユーザーと管理者ユーザーを区別する必要がある。ロールは USER／ADMIN の 2 段階のみ。
+
+#### 決定
+
+`users` に `role VARCHAR(20)`（CHECK `IN ('USER','ADMIN')`, DEFAULT `'USER'`）を追加する。正規化された Role／権限テーブルは設けない。
+
+#### 結果
+
+- 単純な CHECK 制約で整合性を担保。既存 user01〜10 は DEFAULT で USER。
+- 複数ロール付与や細粒度権限が必要になった場合は再設計が必要（現スコープ外）。
+
+---
+
+## ADR-028
+
+### 認可情報を JWT の role クレームで伝搬
+
+**ステータス**: accepted | **日付**: 2026-08-17
+
+#### コンテキスト
+
+001 はステートレス JWT 認証を採用済み。ロール判定のたびに DB を参照するのは避けたい。
+
+#### 決定
+
+ログイン時発行の JWT に `role` クレームを含め、`JwtAuthFilter` で `ROLE_USER` / `ROLE_ADMIN` の権限を `SecurityContext` に設定する。
+
+#### 結果
+
+- DB 参照なしでロールを判定でき、スケーラビリティを維持。
+- ロール変更はトークン再発行（再ログイン）まで反映されない（本スコープでは許容）。
+
+---
+
+## ADR-029
+
+### 認可の強制に SecurityConfig パスベース認可を採用
+
+**ステータス**: accepted | **日付**: 2026-08-17
+
+#### コンテキスト
+
+管理者専用 API（蔵書追加・他ユーザー履歴）へのアクセスをサーバー側で強制する必要がある。
+
+#### 決定
+
+`SecurityConfig.authorizeHttpRequests` でパス単位に `hasRole('ADMIN')` を指定する。`@PreAuthorize`（メソッドセキュリティ）は併用しない。
+
+#### 結果
+
+- 認可ルールが 1 箇所に集約され見通しが良い。既存設定への追加が最小。
+- パスで分離できないきめ細かい認可には不向き（現スコープでは不要）。
+
+---
+
+## ADR-030
+
+### `loans` は `collection_id` を参照
+
+**ステータス**: accepted | **日付**: 2026-08-17
+
+#### コンテキスト
+
+貸出は「どの図書館のどの書籍か」を特定する必要がある。`collections` が図書館×書籍を一意に表す。
+
+#### 決定
+
+`loans` は `book_id` + `library_id` を個別に持たず、`collections.collection_id` を FK 参照する。表示用のタイトル・図書館名は JOIN で取得する。
+
+#### 結果
+
+- 重複情報を避け、整合性リスクを低減。
+- 表示クエリで JOIN が必要（JPA のリレーションで対応）。
+
+---
+
+## ADR-031
+
+### フロントエンド UI に MUI（デフォルト Material テーマ）を採用
+
+**ステータス**: accepted | **日付**: 2026-08-17
+
+#### コンテキスト
+
+デザイン方針としてマテリアルデザインへの準拠が求められた（NFR-001）。既存フロントは素の React + インラインスタイル。
+
+#### 決定
+
+`@mui/material` + `@emotion` + `@mui/icons-material` を導入し、デフォルトの Material テーマを使用。共通 `Layout`（AppBar ナビゲーション）で全ページを統一する。
+
+#### 結果
+
+- マテリアルデザイン準拠を実績あるライブラリで低工数に実現。
+- 既存 3 ページ（ログイン・検索・詳細）も MUI へ移行し UI を統一。
+- 配色カスタマイズは将来必要時に対応（現状デフォルト）。
+
+---
+
+## ADR-032
+
+### 貸出履歴はシードデータで提供（貸出/返却操作はスコープ外）
+
+**ステータス**: accepted | **日付**: 2026-08-17
+
+#### コンテキスト
+
+要求は貸出履歴の「閲覧」。貸出・返却フローは要求範囲外。001 も固定データ方針。
+
+#### 決定
+
+`loans` は V004 シードで用意し、貸出・返却・`is_available` 更新の操作は実装しない。
+
+#### 結果
+
+- スコープを閲覧に限定でき実装がシンプル。
+- 実運用の貸出フローが必要になれば別フィーチャーで対応する。
+
+---
+
+## ADR-033
+
+### 予約を機能実装し `reservations` テーブルで状態管理する
+
+**ステータス**: accepted | **日付**: 2026-08-17
+
+#### コンテキスト
+
+追加要件として、一般ユーザーの予約作成・キャンセルと管理者による予約管理が必要になった。貸出履歴（閲覧のみ）とは異なり、予約は実際の書き込み操作を伴う。
+
+#### 決定
+
+- `reservations` テーブルを新設し、`collection_id`（任意の蔵書）を参照する。`status` を PENDING/READY/CANCELLED/COMPLETED で管理する。
+- 一般ユーザーは作成・自身のキャンセル・自身の一覧閲覧、管理者は全件閲覧・状態変更。認可は 001/003 と同じく SecurityConfig パスベース（全件閲覧・状態変更を ADMIN）＋サービス層の所有権チェック（キャンセル）で強制。
+- 同一利用者×同一蔵書のアクティブ予約重複を部分ユニークインデックス（`WHERE status IN ('PENDING','READY')`）で防止し、サービスで 409 を返す。
+
+#### 代替案
+
+- 予約を `loans` に統合 → 状態モデルが異なり責務が混在する。却下。
+- 予約を貸出可能（`is_available=false`）の蔵書のみに限定 → ユーザーの選択で「任意の蔵書」となったため採用せず。
+
+#### 結果
+
+- 予約の作成・キャンセル・管理を一貫した状態モデルで提供。
+- `is_available` との自動連携は行わず（スコープ外）、予約と貸出は独立して扱う。

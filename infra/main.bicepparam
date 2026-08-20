@@ -13,7 +13,7 @@ using 'main.bicep'
 
 param location = 'japaneast'
 param env = 'prod'
-param alertEmail = 'alerts@example.com'
+param alertEmail = readEnvironmentVariable('ALERT_EMAIL', 'alerts@example.com')
 
 // シークレットは環境変数から読み込む（平文で書かない）
 // 第2引数はデフォルト値。CLI の --parameters で上書き可能。

@@ -3,7 +3,7 @@
 **バージョン**: 1.1  
 **対象環境**: Microsoft Azure (SRE Agent: eastus2 / 監視対象: Japan East)  
 **最終更新**: 2026-06-23  
-**分類**: 社外秘  
+**分類**: 公開  
 **前提**: 図書館書籍検索システムが [deploy-guide.md](deploy-guide.md) の手順でデプロイ済みであること
 
 ---
@@ -661,7 +661,7 @@ Custom Agent の作成時に Teams 通知ツールを割り当てられるよう
    | `specs/001-library-book-search/data-model.md` | DB エンティティ・制約・データ量 |
    | `specs/001-library-book-search/plan.md` | アーキテクチャ構成・既知問題 |
    | `specs/001-library-book-search/contracts/api.md` | REST API 仕様・通信フロー図 |
-   | `specs/001-library-book-search/adr.md` | アーキテクチャ決定記録（ADR-001〜016） |
+   | `docs/adr/ADR.md` | アーキテクチャ決定記録（全 ADR） |
    | `specs/001-library-book-search/research.md` | 技術選定根拠・インフラ構成詳細 |
 
 7. 全ファイルのアップロード完了後、ドキュメント行に登録件数が表示されることを確認
@@ -1529,4 +1529,4 @@ az monitor metrics alert list --resource-group rg-library-prod --query "[].name"
 | [specs/002-aiops-sre-agent-demo/spec.md](specs/002-aiops-sre-agent-demo/spec.md) | AIOps デモ機能仕様書 |
 | [specs/002-aiops-sre-agent-demo/plan.md](specs/002-aiops-sre-agent-demo/plan.md) | AIOps デモ実装計画書 |
 | [specs/002-aiops-sre-agent-demo/tasks.md](specs/002-aiops-sre-agent-demo/tasks.md) | AIOps デモ実装タスクリスト |
-| [docs/adr/ADR.md](docs/adr/ADR.md) | アーキテクチャ決定記録（ADR-017〜025 が本フィーチャー関連） |
+| [docs/adr/ADR.md](docs/adr/ADR.md) | アーキテクチャ決定記録（ADR-017〜026 が本フィーチャー関連） |

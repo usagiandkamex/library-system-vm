@@ -20,7 +20,7 @@
 | Bicep CLI | 0.28.0 以上 | Bicep ビルド・デプロイ（`az bicep install` で導入） |
 | PostgreSQL クライアント | 16.x | ローカル DB 接続・確認（任意） |
 
-> **Azure 前提条件**: デプロイ作業を開始する前に、対象 Azure サブスクリプション（subscriptionId: <SUBSCRIPTION_ID>）に対する **Owner ロール**が付与されていることを確認すること。
+> **Azure 前提条件**: デプロイ作業を開始する前に、対象 Azure サブスクリプション（subscriptionId は `az account show --query id -o tsv` で確認）に対する **Owner ロール**が付与されていることを確認すること。
 
 ---
 
@@ -130,8 +130,8 @@ npm run test:coverage
 # Azure CLI でサブスクリプションを確認
 az account show
 
-# 対象サブスクリプションにスイッチ（ユーザーメモリより）
-az account set --subscription <SUBSCRIPTION_ID>
+# 対象サブスクリプションにスイッチ（<YOUR_SUBSCRIPTION_ID> を対象 ID に置き換える）
+az account set --subscription <YOUR_SUBSCRIPTION_ID>
 
 # Bicep CLI のインストール（未インストールの場合）
 az bicep install

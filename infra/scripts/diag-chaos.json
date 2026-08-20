@@ -1,3 +1,0 @@
-{
-  "commandToExecute": "echo '=DEPS='; apt list --installed 2>/dev/null | grep -E 'libssl|libicu|libc6|stress-ng|iproute2'; echo '=LIBSSL='; ls -la /usr/lib/x86_64-linux-gnu/libssl* /lib/x86_64-linux-gnu/libssl* 2>/dev/null; echo '=STRESS='; which stress-ng 2>/dev/null || echo 'stress-ng NOT found'; echo '=TC='; which tc 2>/dev/null || echo 'tc NOT found'; echo '=UNZIP='; which unzip 2>/dev/null || echo 'unzip NOT found'; echo '=WAAGENT='; grep -i chaos /var/log/waagent.log 2>/dev/null | tail -20; echo '=DONE='"
-}

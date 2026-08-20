@@ -3,7 +3,7 @@
 **バージョン**: 1.10
 **対象環境**: Microsoft Azure (Japan East)
 **最終更新**: 2026-08-17
-**分類**: 社外秘
+**分類**: 公開
 
 ---
 
@@ -177,6 +177,8 @@ foreach ($p in $providers) {
 $env:JWT_SIGNING_KEY     = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
 $env:DB_ADMIN_PASSWORD   = '<DB 管理者パスワード>'
 $env:VMSS_ADMIN_PASSWORD = '<VMSS インスタンスの管理者パスワード>'
+# ALERT_EMAIL: アラート通知先メールアドレス（任意。未設定時は main.bicepparam の既定値 alerts@example.com が使われます）
+$env:ALERT_EMAIL         = '<アラート通知先メールアドレス>'
 ```
 
 > **注意**: 環境変数はシェルセッション内でのみ有効です。セッションを閉じると消えます。
@@ -942,7 +944,7 @@ az keyvault list-deleted `
   --query "[].{name:name, purgeProtection:properties.purgeProtectionEnabled, scheduledPurge:properties.scheduledPurgeDate}" `
   -o table
 
-# 出力例:
+# 出力例（KV 名は uniqueString() で環境ごとに異なる。上記コマンドで実際の名前を確認する）:
 # Name              ScheduledPurge             PurgeProtection
 # ----------------  -------------------------  -----------------
 # kv-prod-xxxxxxxx  2026-09-09T04:19:56+00:00                    ← パージ可能（保護なし）
@@ -1060,7 +1062,7 @@ az vmss run-command invoke `
 |---|---|---|
 | 1 | Azure CLI でサインイン、対象サブスクリプション設定済み | ☐ |
 | 2 | リソースプロバイダー 8 件の登録確認 | ☐ |
-| 3 | シークレット 3 件（JWT_SIGNING_KEY / DB_ADMIN_PASSWORD / VMSS_ADMIN_PASSWORD）を環境変数に設定 | ☐ |
+| 3 | シークレット 3 件（JWT_SIGNING_KEY / DB_ADMIN_PASSWORD / VMSS_ADMIN_PASSWORD）を環境変数に設定（任意で ALERT_EMAIL も） | ☐ |
 | 4 | バックエンド JAR ビルド成功（`mvn package -DskipTests`） | ☐ |
 | 5 | フロントエンドビルド成功（`npm run build`） | ☐ |
 | 6 | ストレージ bootstrap デプロイ完了 | ☐ |

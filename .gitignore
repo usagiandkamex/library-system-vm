@@ -46,3 +46,7 @@ htmlcov/
 *.key
 *.crt
 local.settings.json
+
+# ローカル API 応答・診断出力
+response.json
+*.response.json
